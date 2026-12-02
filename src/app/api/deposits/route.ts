@@ -5,7 +5,7 @@ import { resolveScope } from "@/lib/ledger";
 import { depositCreateSchema } from "@/lib/validation";
 import { formatDateISO, fromPaisa, parseDateOnly, toNumber, toPaisa } from "@/lib/money";
 import { handleApiError } from "@/lib/api-helpers";
-import { PaymentMethod } from "@prisma/client";
+import { DepositType, PaymentMethod } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
   const { errorResponse } = await requireAdminApi();
@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
 
     const memberId = sp.get("memberId") || undefined;
     const paymentMethod = sp.get("paymentMethod") as PaymentMethod | null;
+    const typeFilter = sp.get("type") as DepositType | null;
 
     const [deposits, members, periods] = await Promise.all([
       prisma.deposit.findMany({
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
             : {}),
           ...(memberId ? { memberId } : {}),
           ...(paymentMethod ? { paymentMethod } : {}),
+          ...(typeFilter ? { type: typeFilter } : {}),
         },
         include: { member: { select: { id: true, fullName: true, status: true } } },
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -42,30 +44,48 @@ export async function GET(request: NextRequest) {
       prisma.messPeriod.findMany({ orderBy: { startDate: "desc" } }),
     ]);
 
-    let totalPaisa = 0;
-    const byMemberMap = new Map<string, { memberId: string; memberName: string; totalPaisa: number; count: number }>();
+    let grossDepositsPaisa = 0;
+    let totalRefundsPaisa = 0;
+    const byMemberMap = new Map<
+      string,
+      {
+        memberId: string;
+        memberName: string;
+        grossPaisa: number;
+        refundPaisa: number;
+        count: number;
+      }
+    >();
 
     for (const d of deposits) {
       const p = toPaisa(d.amount);
-      totalPaisa += p;
+      const isRefund = d.type === "REFUND";
+      if (isRefund) totalRefundsPaisa += p;
+      else grossDepositsPaisa += p;
+
       const cur = byMemberMap.get(d.memberId) ?? {
         memberId: d.memberId,
         memberName: d.member.fullName,
-        totalPaisa: 0,
+        grossPaisa: 0,
+        refundPaisa: 0,
         count: 0,
       };
-      cur.totalPaisa += p;
+      if (isRefund) cur.refundPaisa += p;
+      else cur.grossPaisa += p;
       cur.count += 1;
       byMemberMap.set(d.memberId, cur);
     }
 
     return NextResponse.json({
       scope,
-      totalDeposits: fromPaisa(totalPaisa),
+      totalGrossDeposits: fromPaisa(grossDepositsPaisa),
+      totalRefunds: fromPaisa(totalRefundsPaisa),
+      totalDeposits: fromPaisa(grossDepositsPaisa - totalRefundsPaisa),
       deposits: deposits.map((d) => ({
         id: d.id,
         memberId: d.memberId,
         memberName: d.member.fullName,
+        type: d.type,
         amount: toNumber(d.amount),
         date: formatDateISO(d.date),
         paymentMethod: d.paymentMethod,
@@ -77,7 +97,9 @@ export async function GET(request: NextRequest) {
         .map((m) => ({
           memberId: m.memberId,
           memberName: m.memberName,
-          total: fromPaisa(m.totalPaisa),
+          gross: fromPaisa(m.grossPaisa),
+          refunded: fromPaisa(m.refundPaisa),
+          total: fromPaisa(m.grossPaisa - m.refundPaisa),
           count: m.count,
         }))
         .sort((a, b) => b.total - a.total),
@@ -110,6 +132,7 @@ export async function POST(request: NextRequest) {
     const deposit = await prisma.deposit.create({
       data: {
         memberId: data.memberId,
+        type: data.type,
         amount: data.amount,
         date: parseDateOnly(data.date),
         paymentMethod: data.paymentMethod,
@@ -125,6 +148,7 @@ export async function POST(request: NextRequest) {
           id: deposit.id,
           memberId: deposit.memberId,
           memberName: deposit.member.fullName,
+          type: deposit.type,
           amount: toNumber(deposit.amount),
           date: formatDateISO(deposit.date),
           paymentMethod: deposit.paymentMethod,

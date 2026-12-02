@@ -23,7 +23,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: Home },
   { href: "/daily-expenses", label: "Daily Expenses", icon: CalendarRange },
   { href: "/members", label: "Members", icon: Users },
-  { href: "/deposits", label: "Deposits (টাকা জমা)", icon: Wallet },
+  { href: "/deposits", label: "Deposits (জমা / ফেরত)", icon: Wallet },
   { href: "/fines", label: "Fines (জরিমানা)", icon: AlertOctagon },
   { href: "/other-transactions", label: "Shared & Other", icon: ReceiptText },
   { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },

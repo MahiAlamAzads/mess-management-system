@@ -12,6 +12,7 @@ export interface ReportPayload {
     totalMembers: number;
     activeMembers: number;
     totalDeposited: number;
+    totalRefunded?: number;
     totalDailyExpenses: number;
     totalSharedExpenses: number;
     totalExpenses: number;
@@ -45,6 +46,7 @@ export interface ReportPayload {
     deposits: Array<{
       date: string;
       memberName: string;
+      type?: "DEPOSIT" | "REFUND";
       amount: number;
       paymentMethod: string;
       reference: string;
@@ -112,7 +114,8 @@ export function exportReportToPDF(report: ReportPayload) {
     head: [["Metric", "Amount (BDT)"]],
     body: [
       ["Active / Total Members", `${report.summary.activeMembers} / ${report.summary.totalMembers}`],
-      ["Total Member Deposits", bdt(report.summary.totalDeposited)],
+      ["Net Member Deposits", bdt(report.summary.totalDeposited)],
+      ["Total Deposit Refunds", bdt(report.summary.totalRefunded ?? 0)],
       ["Total Daily Member Spending", bdt(report.summary.totalDailyExpenses)],
       ["Total Shared Mess Expenses", bdt(report.summary.totalSharedExpenses)],
       ["Total Combined Expenses", bdt(report.summary.totalExpenses)],
@@ -205,7 +208,8 @@ export function exportReportToExcel(report: ReportPayload) {
     ["Metric", "Value (BDT)"],
     ["Active Members", report.summary.activeMembers],
     ["Total Members", report.summary.totalMembers],
-    ["Total Member Deposits", report.summary.totalDeposited],
+    ["Net Member Deposits", report.summary.totalDeposited],
+    ["Total Deposit Refunds", report.summary.totalRefunded ?? 0],
     ["Total Daily Member Spending", report.summary.totalDailyExpenses],
     ["Total Shared Mess Expenses", report.summary.totalSharedExpenses],
     ["Total Combined Expenses", report.summary.totalExpenses],
@@ -244,18 +248,19 @@ export function exportReportToExcel(report: ReportPayload) {
   );
   XLSX.utils.book_append_sheet(wb, wsDaily, "Daily Expenses");
 
-  // Sheet 4: Deposits
+  // Sheet 4: Deposits & Refunds
   const wsDeposits = XLSX.utils.json_to_sheet(
     report.details.deposits.map((d) => ({
       Date: d.date,
       Member: d.memberName,
+      Type: d.type === "REFUND" ? "Refund" : "Deposit",
       "Amount (BDT)": d.amount,
       Method: d.paymentMethod,
       Reference: d.reference,
       Description: d.description,
     }))
   );
-  XLSX.utils.book_append_sheet(wb, wsDeposits, "Deposits");
+  XLSX.utils.book_append_sheet(wb, wsDeposits, "Deposits & Refunds");
 
   // Sheet 5: Fines
   const wsFines = XLSX.utils.json_to_sheet(

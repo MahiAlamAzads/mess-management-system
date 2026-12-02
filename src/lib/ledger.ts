@@ -32,6 +32,8 @@ export interface MemberFinancialSummary {
   sortOrder: number;
   initialBalance: number;
   openingBalance: number;
+  grossDeposited: number;
+  totalRefunded: number;
   totalDeposited: number;
   totalDailySpent: number;
   totalFines: number;
@@ -45,6 +47,7 @@ export interface MemberFinancialSummary {
 export type UnifiedTransactionType =
   | "DAILY_EXPENSE"
   | "DEPOSIT"
+  | "DEPOSIT_REFUND"
   | "FINE"
   | "FINE_PAYMENT"
   | "SHARED_EXPENSE"
@@ -152,7 +155,7 @@ export async function getMemberFinancialSummaries(
         select: { memberId: true, amount: true, date: true },
       }),
       prisma.deposit.findMany({
-        select: { memberId: true, amount: true, date: true },
+        select: { memberId: true, type: true, amount: true, date: true },
       }),
       prisma.fine.findMany({
         select: { memberId: true, amount: true, date: true },
@@ -190,10 +193,12 @@ export async function getMemberFinancialSummaries(
     string,
     {
       beforeDeposits: number;
+      beforeRefunds: number;
       beforeDaily: number;
       beforeFines: number;
       beforeFinePayments: number;
       deposits: number;
+      refunds: number;
       daily: number;
       fines: number;
       finePayments: number;
@@ -206,10 +211,12 @@ export async function getMemberFinancialSummaries(
   for (const m of members) {
     map.set(m.id, {
       beforeDeposits: 0,
+      beforeRefunds: 0,
       beforeDaily: 0,
       beforeFines: 0,
       beforeFinePayments: 0,
       deposits: 0,
+      refunds: 0,
       daily: 0,
       fines: 0,
       finePayments: 0,
@@ -223,8 +230,13 @@ export async function getMemberFinancialSummaries(
     const acc = map.get(row.memberId);
     if (!acc) continue;
     const p = toPaisa(row.amount);
-    if (beforeRange(row.date)) acc.beforeDeposits += p;
-    if (inRange(row.date)) acc.deposits += p;
+    if (row.type === "REFUND") {
+      if (beforeRange(row.date)) acc.beforeRefunds += p;
+      if (inRange(row.date)) acc.refunds += p;
+    } else {
+      if (beforeRange(row.date)) acc.beforeDeposits += p;
+      if (inRange(row.date)) acc.deposits += p;
+    }
   }
 
   for (const row of dailyExpenses) {
@@ -268,11 +280,13 @@ export async function getMemberFinancialSummaries(
     const openingPaisa =
       initPaisa +
       acc.beforeDeposits -
+      acc.beforeRefunds -
       acc.beforeDaily -
       (acc.beforeFines - acc.beforeFinePayments);
 
+    const netDepositsPaisa = acc.deposits - acc.refunds;
     const periodNetPaisa =
-      acc.deposits - acc.daily - (acc.fines - acc.finePayments);
+      netDepositsPaisa - acc.daily - (acc.fines - acc.finePayments);
     const availablePaisa = openingPaisa + periodNetPaisa;
     const outstandingFinesPaisa = Math.max(
       0,
@@ -288,7 +302,9 @@ export async function getMemberFinancialSummaries(
       sortOrder: m.sortOrder,
       initialBalance: fromPaisa(initPaisa),
       openingBalance: fromPaisa(openingPaisa),
-      totalDeposited: fromPaisa(acc.deposits),
+      grossDeposited: fromPaisa(acc.deposits),
+      totalRefunded: fromPaisa(acc.refunds),
+      totalDeposited: fromPaisa(netDepositsPaisa),
       totalDailySpent: fromPaisa(acc.daily),
       totalFines: fromPaisa(acc.fines),
       totalFinesPaid: fromPaisa(acc.finePayments),
@@ -322,7 +338,8 @@ export async function getDashboardData(scope: ResolvedScope) {
     currentMonthDailyExpenses,
     currentMonthOtherExpenses,
     allInitialBalances,
-    allDepositsSum,
+    allDepositsInSum,
+    allRefundsOutSum,
     allFinePaymentsSum,
     allOtherIncomeSum,
     allDailyExpensesSum,
@@ -369,7 +386,17 @@ export async function getDashboardData(scope: ResolvedScope) {
     }),
     prisma.member.aggregate({ _sum: { initialBalance: true } }),
     prisma.deposit.aggregate({
-      where: scope.endDate ? { date: { lte: scope.endDate } } : undefined,
+      where: {
+        type: "DEPOSIT",
+        ...(scope.endDate ? { date: { lte: scope.endDate } } : {}),
+      },
+      _sum: { amount: true },
+    }),
+    prisma.deposit.aggregate({
+      where: {
+        type: "REFUND",
+        ...(scope.endDate ? { date: { lte: scope.endDate } } : {}),
+      },
       _sum: { amount: true },
     }),
     prisma.finePayment.aggregate({
@@ -403,6 +430,10 @@ export async function getDashboardData(scope: ResolvedScope) {
     (s, m) => s + toPaisa(m.totalDeposited),
     0
   );
+  const totalRefundedPaisa = memberSummaries.reduce(
+    (s, m) => s + toPaisa(m.totalRefunded),
+    0
+  );
   const totalDailyExpensesPaisa = scopedDailyExpenses.reduce(
     (s, e) => s + toPaisa(e.amount),
     0
@@ -429,7 +460,8 @@ export async function getDashboardData(scope: ResolvedScope) {
   // Cumulative Mess Fund Remaining up to scope endDate (or all time)
   const messFundRemainingPaisa =
     toPaisa(allInitialBalances._sum.initialBalance) +
-    toPaisa(allDepositsSum._sum.amount) +
+    toPaisa(allDepositsInSum._sum.amount) -
+    toPaisa(allRefundsOutSum._sum.amount) +
     toPaisa(allFinePaymentsSum._sum.amount) +
     toPaisa(allOtherIncomeSum._sum.amount) -
     toPaisa(allDailyExpensesSum._sum.amount) -
@@ -502,6 +534,7 @@ export async function getDashboardData(scope: ResolvedScope) {
       totalMembers,
       activeMembers,
       totalDeposited: fromPaisa(totalDepositedPaisa),
+      totalRefunded: fromPaisa(totalRefundedPaisa),
       totalDailyExpenses: fromPaisa(totalDailyExpensesPaisa),
       totalSharedExpenses: fromPaisa(totalSharedExpensesPaisa),
       totalExpenses: fromPaisa(totalExpensesPaisa),
@@ -568,11 +601,13 @@ export async function getUnifiedTransactions(filters: {
           orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         })
       : [],
-    shouldFetch("DEPOSIT")
+    shouldFetch("DEPOSIT") || shouldFetch("DEPOSIT_REFUND")
       ? prisma.deposit.findMany({
           where: {
             ...(dateFilter ? { date: dateFilter } : {}),
             ...(memberFilter ? { memberId: memberFilter } : {}),
+            ...(requestedType === "DEPOSIT" ? { type: "DEPOSIT" } : {}),
+            ...(requestedType === "DEPOSIT_REFUND" ? { type: "REFUND" } : {}),
           },
           include: { member: { select: { id: true, fullName: true } } },
           orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -635,20 +670,21 @@ export async function getUnifiedTransactions(filters: {
   }
 
   for (const d of deposits) {
+    const isRefund = d.type === "REFUND";
     items.push({
       id: `dep_${d.id}`,
       sourceId: d.id,
-      type: "DEPOSIT",
-      typeLabel: "Deposit (টাকা জমা)",
+      type: isRefund ? "DEPOSIT_REFUND" : "DEPOSIT",
+      typeLabel: isRefund ? "Refund (টাকা ফেরত)" : "Deposit (টাকা জমা)",
       memberId: d.memberId,
       memberName: d.member.fullName,
       amount: toNumber(d.amount),
-      direction: "IN",
+      direction: isRefund ? "OUT" : "IN",
       date: formatDateISO(d.date),
       description:
         [d.description?.trim(), d.reference?.trim() ? `Ref: ${d.reference.trim()}` : ""]
           .filter(Boolean)
-          .join(" · ") || "Mess fund deposit",
+          .join(" · ") || (isRefund ? "Deposit refund / withdrawal" : "Mess fund deposit"),
       categoryOrMethod: PAYMENT_METHOD_LABELS[d.paymentMethod] ?? d.paymentMethod,
       createdAt: d.createdAt.toISOString(),
     });

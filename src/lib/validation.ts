@@ -28,6 +28,8 @@ export const paymentMethodEnum = z.enum([
   "OTHER",
 ]);
 
+export const depositTypeEnum = z.enum(["DEPOSIT", "REFUND"]);
+
 export const memberStatusEnum = z.enum(["ACTIVE", "INACTIVE"]);
 
 export const otherTransactionTypeEnum = z.enum(["EXPENSE", "INCOME"]);
@@ -125,6 +127,7 @@ export const dailyExpenseUpdateSchema = z.object({
 
 export const depositCreateSchema = z.object({
   memberId: z.string().min(1, "Member is required"),
+  type: depositTypeEnum.default("DEPOSIT"),
   amount: positiveAmountSchema,
   date: dateStringSchema,
   paymentMethod: paymentMethodEnum.default("CASH"),
@@ -134,6 +137,7 @@ export const depositCreateSchema = z.object({
 
 export const depositUpdateSchema = z.object({
   memberId: z.string().min(1).optional(),
+  type: depositTypeEnum.optional(),
   amount: positiveAmountSchema.optional(),
   date: dateStringSchema.optional(),
   paymentMethod: paymentMethodEnum.optional(),

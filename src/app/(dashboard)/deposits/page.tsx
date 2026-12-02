@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { ArrowUpRight, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ModalDialog } from "@/components/ModalDialog";
 import {
@@ -10,6 +10,7 @@ import {
   ScopeSelector,
   buildScopeQueryParams,
 } from "@/components/ScopeSelector";
+import { StatusBadge } from "@/components/StatusBadge";
 import { FeedbackMessage, ToastBanner } from "@/components/ToastBanner";
 import {
   PAYMENT_METHOD_LABELS,
@@ -23,6 +24,7 @@ interface DepositItem {
   id: string;
   memberId: string;
   memberName: string;
+  type: "DEPOSIT" | "REFUND";
   amount: number;
   date: string;
   paymentMethod: string;
@@ -32,9 +34,18 @@ interface DepositItem {
 }
 
 interface DepositsResponse {
+  totalGrossDeposits: number;
+  totalRefunds: number;
   totalDeposits: number;
   deposits: DepositItem[];
-  memberTotals: Array<{ memberId: string; memberName: string; total: number; count: number }>;
+  memberTotals: Array<{
+    memberId: string;
+    memberName: string;
+    gross: number;
+    refunded: number;
+    total: number;
+    count: number;
+  }>;
   members: Array<{ id: string; fullName: string; status: string }>;
   periods: PeriodOption[];
 }
@@ -51,10 +62,12 @@ export default function DepositsPage() {
   });
   const [memberFilter, setMemberFilter] = useState("");
   const [methodFilter, setMethodFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"" | "DEPOSIT" | "REFUND">("");
 
   // Add / Edit modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DepositItem | null>(null);
+  const [txType, setTxType] = useState<"DEPOSIT" | "REFUND">("DEPOSIT");
   const [memberId, setMemberId] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(getTodayISO());
@@ -73,6 +86,7 @@ export default function DepositsPage() {
       const params = buildScopeQueryParams(scopeFilter);
       if (memberFilter) params.set("memberId", memberFilter);
       if (methodFilter) params.set("paymentMethod", methodFilter);
+      if (typeFilter) params.set("type", typeFilter);
       const res = await fetch(`/api/deposits?${params.toString()}`);
       const json = await res.json();
       if (!res.ok) {
@@ -85,14 +99,15 @@ export default function DepositsPage() {
     } finally {
       setLoading(false);
     }
-  }, [scopeFilter, memberFilter, methodFilter]);
+  }, [scopeFilter, memberFilter, methodFilter, typeFilter]);
 
   useEffect(() => {
     loadDeposits();
   }, [loadDeposits]);
 
-  const openAdd = () => {
+  const openAdd = (defaultType: "DEPOSIT" | "REFUND") => {
     setEditing(null);
+    setTxType(defaultType);
     const firstActive = data?.members.find((m) => m.status === "ACTIVE") ?? data?.members[0];
     setMemberId(firstActive?.id ?? "");
     setAmount("");
@@ -105,6 +120,7 @@ export default function DepositsPage() {
 
   const openEdit = (d: DepositItem) => {
     setEditing(d);
+    setTxType(d.type);
     setMemberId(d.memberId);
     setAmount(String(d.amount));
     setDate(d.date);
@@ -126,6 +142,7 @@ export default function DepositsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           memberId,
+          type: txType,
           amount: Number(amount),
           date,
           paymentMethod,
@@ -135,13 +152,17 @@ export default function DepositsPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "error", text: json.error || "Failed to save deposit." });
+        setFeedback({ type: "error", text: json.error || "Failed to save record." });
         return;
       }
       setModalOpen(false);
       setFeedback({
         type: "success",
-        text: editing ? "Deposit updated successfully." : "Deposit recorded successfully.",
+        text: editing
+          ? "Record updated and balances recalculated."
+          : txType === "REFUND"
+            ? `Refund of ${formatTaka(Number(amount))} recorded (deducted from member balance & mess fund).`
+            : `Deposit of ${formatTaka(Number(amount))} recorded successfully.`,
       });
       await loadDeposits();
     } finally {
@@ -158,11 +179,11 @@ export default function DepositsPage() {
       });
       if (!res.ok) {
         const json = await res.json();
-        setFeedback({ type: "error", text: json.error || "Failed to delete deposit." });
+        setFeedback({ type: "error", text: json.error || "Failed to delete record." });
         return;
       }
       setDeletingItem(null);
-      setFeedback({ type: "success", text: "Deposit deleted and balances recalculated." });
+      setFeedback({ type: "success", text: "Record deleted and balances recalculated." });
       await loadDeposits();
     } finally {
       setDeleting(false);
@@ -174,95 +195,151 @@ export default function DepositsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Member Deposits (টাকা জমা)
+            Deposits & Refunds (টাকা জমা / ফেরত)
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Record cash, bKash, Nagad, Rocket, and bank deposits into the mess fund.
+            Record member deposits into the mess fund or cash/mobile refunds returned to a member.
           </p>
         </div>
 
-        <button type="button" onClick={openAdd} className="btn btn-primary">
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Add Deposit</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => openAdd("DEPOSIT")}
+            className="btn btn-primary"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Add Deposit (জমা)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openAdd("REFUND")}
+            className="btn btn-secondary"
+          >
+            <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+            <span>Record Refund (ফেরত)</span>
+          </button>
+        </div>
       </div>
 
       <ToastBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
 
-      {/* Filters & Total */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {data && (
-            <ScopeSelector
-              value={scopeFilter}
-              onChange={setScopeFilter}
-              periods={data.periods}
-            />
-          )}
-          <select
-            aria-label="Filter deposits by member"
-            value={memberFilter}
-            onChange={(e) => setMemberFilter(e.target.value)}
-            className="!min-h-[42px] text-sm"
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="card p-4">
+          <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
+            Total Deposited (টাকা জমা)
+          </div>
+          <div
+            className="text-2xl font-extrabold mt-1 tabular-nums"
+            style={{ color: "var(--accent-text)" }}
           >
-            <option value="">All Members</option>
-            {data?.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.fullName}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter deposits by payment method"
-            value={methodFilter}
-            onChange={(e) => setMethodFilter(e.target.value)}
-            className="!min-h-[42px] text-sm"
-          >
-            <option value="">All Methods</option>
-            {Object.entries(PAYMENT_METHOD_LABELS).map(([k, lbl]) => (
-              <option key={k} value={k}>
-                {lbl}
-              </option>
-            ))}
-          </select>
+            +{formatTaka(data?.totalGrossDeposits ?? 0)}
+          </div>
         </div>
-
+        <div className="card p-4">
+          <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
+            Total Refunded (টাকা ফেরত)
+          </div>
+          <div
+            className="text-2xl font-extrabold mt-1 tabular-nums"
+            style={{
+              color:
+                (data?.totalRefunds ?? 0) > 0 ? "var(--danger)" : "var(--text-primary)",
+            }}
+          >
+            {(data?.totalRefunds ?? 0) > 0
+              ? `−${formatTaka(data?.totalRefunds ?? 0)}`
+              : formatTaka(0)}
+          </div>
+        </div>
         <div
-          className="px-4 py-2.5 rounded-xl border flex items-center gap-3"
+          className="card p-4 flex items-center justify-between gap-3"
           style={{
             backgroundColor: "var(--accent-soft)",
             borderColor: "var(--accent)",
           }}
         >
-          <Wallet className="w-5 h-5" style={{ color: "var(--accent-text)" }} aria-hidden="true" />
           <div>
             <div className="text-xs font-semibold uppercase" style={{ color: "var(--accent-text)" }}>
-              Total Deposits
+              Net Deposits
             </div>
             <div
-              className="text-xl font-extrabold tabular-nums"
+              className="text-2xl font-extrabold mt-1 tabular-nums"
               style={{ color: "var(--accent-text)" }}
             >
               {formatTaka(data?.totalDeposits ?? 0)}
             </div>
           </div>
+          <Wallet className="w-6 h-6 shrink-0" style={{ color: "var(--accent-text)" }} aria-hidden="true" />
         </div>
       </div>
 
-      {/* Member-wise Deposit Summary */}
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        {data && (
+          <ScopeSelector
+            value={scopeFilter}
+            onChange={setScopeFilter}
+            periods={data.periods}
+          />
+        )}
+        <select
+          aria-label="Filter by deposit or refund type"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as "" | "DEPOSIT" | "REFUND")}
+          className="!min-h-[42px] text-sm"
+        >
+          <option value="">Deposits & Refunds</option>
+          <option value="DEPOSIT">Deposits Only (জমা)</option>
+          <option value="REFUND">Refunds Only (ফেরত)</option>
+        </select>
+        <select
+          aria-label="Filter deposits by member"
+          value={memberFilter}
+          onChange={(e) => setMemberFilter(e.target.value)}
+          className="!min-h-[42px] text-sm"
+        >
+          <option value="">All Members</option>
+          {data?.members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.fullName}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter deposits by payment method"
+          value={methodFilter}
+          onChange={(e) => setMethodFilter(e.target.value)}
+          className="!min-h-[42px] text-sm"
+        >
+          <option value="">All Methods</option>
+          {Object.entries(PAYMENT_METHOD_LABELS).map(([k, lbl]) => (
+            <option key={k} value={k}>
+              {lbl}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Member-wise Net Deposit Summary */}
       {data && data.memberTotals.length > 0 && (
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Member-wise deposit totals">
           {data.memberTotals.map((mt) => (
             <div key={mt.memberId} className="card p-4 flex items-center justify-between gap-3">
-              <div>
-                <div className="font-bold text-sm">{mt.memberName}</div>
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate">{mt.memberName}</div>
                 <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  {mt.count} deposit{mt.count === 1 ? "" : "s"}
+                  {mt.refunded > 0
+                    ? `Deposited ${formatTaka(mt.gross)} · Refunded ${formatTaka(mt.refunded)}`
+                    : `${mt.count} record${mt.count === 1 ? "" : "s"}`}
                 </div>
               </div>
               <div
-                className="text-lg font-extrabold tabular-nums"
-                style={{ color: "var(--accent-text)" }}
+                className="text-lg font-extrabold tabular-nums shrink-0"
+                style={{
+                  color: mt.total < 0 ? "var(--danger)" : "var(--accent-text)",
+                }}
               >
                 {formatTaka(mt.total)}
               </div>
@@ -271,89 +348,128 @@ export default function DepositsPage() {
         </section>
       )}
 
-      {/* Deposits History Table */}
-      <div className="table-wrapper" role="region" aria-label="Deposit history" tabIndex={0}>
+      {/* History Table */}
+      <div className="table-wrapper" role="region" aria-label="Deposit and refund history" tabIndex={0}>
         <table className="data-table">
           <thead>
             <tr>
               <th scope="col">Date</th>
+              <th scope="col">Type</th>
               <th scope="col">Member</th>
               <th scope="col">Method</th>
               <th scope="col">Reference / Note</th>
-              <th scope="col" className="text-right">Deposit Amount</th>
+              <th scope="col" className="text-right">Amount</th>
               <th scope="col" className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
             {!data || data.deposits.length === 0 ? (
               <tr>
-                <td colSpan={6} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                  {loading ? "Loading deposits..." : "No deposits recorded for this filter."}
+                <td colSpan={7} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                  {loading ? "Loading records..." : "No deposits or refunds recorded for this filter."}
                 </td>
               </tr>
             ) : (
-              data.deposits.map((d) => (
-                <tr key={d.id}>
-                  <td className="whitespace-nowrap">{formatDateDisplay(d.date)}</td>
-                  <th scope="row" className="font-semibold">{d.memberName}</th>
-                  <td>
-                    <span
-                      className="inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold border"
+              data.deposits.map((d) => {
+                const isRefund = d.type === "REFUND";
+                return (
+                  <tr key={d.id}>
+                    <td className="whitespace-nowrap">{formatDateDisplay(d.date)}</td>
+                    <td>
+                      <StatusBadge
+                        variant={isRefund ? "out" : "in"}
+                        label={isRefund ? "Refund (ফেরত)" : "Deposit (জমা)"}
+                      />
+                    </td>
+                    <th scope="row" className="font-semibold">{d.memberName}</th>
+                    <td>
+                      <span
+                        className="inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold border"
+                        style={{
+                          backgroundColor: "var(--bg-subtle)",
+                          borderColor: "var(--border-default)",
+                        }}
+                      >
+                        {PAYMENT_METHOD_LABELS[d.paymentMethod] ?? d.paymentMethod}
+                      </span>
+                    </td>
+                    <td style={{ color: "var(--text-secondary)" }}>
+                      {[d.description, d.reference ? `Ref: ${d.reference}` : ""]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </td>
+                    <td
+                      className="text-right font-bold tabular-nums whitespace-nowrap"
                       style={{
-                        backgroundColor: "var(--bg-subtle)",
-                        borderColor: "var(--border-default)",
+                        color: isRefund ? "var(--danger)" : "var(--accent-text)",
                       }}
                     >
-                      {PAYMENT_METHOD_LABELS[d.paymentMethod] ?? d.paymentMethod}
-                    </span>
-                  </td>
-                  <td style={{ color: "var(--text-secondary)" }}>
-                    {[d.description, d.reference ? `Ref: ${d.reference}` : ""]
-                      .filter(Boolean)
-                      .join(" · ") || "—"}
-                  </td>
-                  <td
-                    className="text-right font-bold tabular-nums whitespace-nowrap"
-                    style={{ color: "var(--accent-text)" }}
-                  >
-                    +{formatTaka(d.amount)}
-                  </td>
-                  <td className="text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(d)}
-                        className="btn btn-secondary btn-sm"
-                        aria-label={`Edit deposit for ${d.memberName}`}
-                      >
-                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeletingItem(d)}
-                        className="btn btn-ghost btn-sm"
-                        style={{ color: "var(--danger)" }}
-                        aria-label={`Delete deposit for ${d.memberName}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                      {isRefund ? "−" : "+"}
+                      {formatTaka(d.amount)}
+                    </td>
+                    <td className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(d)}
+                          className="btn btn-secondary btn-sm"
+                          aria-label={`Edit ${isRefund ? "refund" : "deposit"} for ${d.memberName}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingItem(d)}
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: "var(--danger)" }}
+                          aria-label={`Delete ${isRefund ? "refund" : "deposit"} for ${d.memberName}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
 
-      {/* Add / Edit Deposit Modal */}
+      {/* Add / Edit Modal */}
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? "Edit Deposit" : "Add Member Deposit (টাকা জমা)"}
+        title={
+          editing
+            ? "Edit Deposit / Refund"
+            : txType === "REFUND"
+              ? "Record Deposit Refund (টাকা ফেরত)"
+              : "Add Member Deposit (টাকা জমা)"
+        }
+        description={
+          txType === "REFUND"
+            ? "Enter a positive amount — it will automatically deduct from the member's balance and mess fund."
+            : "Record money added by a member to the mess fund."
+        }
       >
         <form onSubmit={handleSave} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="dep-type" className="block text-sm font-semibold">
+              Transaction Type <span aria-hidden="true">*</span>
+            </label>
+            <select
+              id="dep-type"
+              value={txType}
+              onChange={(e) => setTxType(e.target.value as "DEPOSIT" | "REFUND")}
+              className="w-full"
+            >
+              <option value="DEPOSIT">Deposit — টাকা জমা (+)</option>
+              <option value="REFUND">Refund / Withdraw — টাকা ফেরত (−)</option>
+            </select>
+          </div>
+
           <div className="space-y-1.5">
             <label htmlFor="dep-member" className="block text-sm font-semibold">
               Member <span aria-hidden="true">*</span>
@@ -379,7 +495,8 @@ export default function DepositsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="dep-amount" className="block text-sm font-semibold">
-                Amount (৳) <span aria-hidden="true">*</span>
+                {txType === "REFUND" ? "Refund Amount (৳)" : "Deposit Amount (৳)"}{" "}
+                <span aria-hidden="true">*</span>
               </label>
               <input
                 id="dep-amount"
@@ -390,14 +507,14 @@ export default function DepositsPage() {
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="e.g., 2000"
+                placeholder={txType === "REFUND" ? "e.g., 200" : "e.g., 2000"}
                 className="w-full tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="dep-date" className="block text-sm font-semibold">
-                Deposit Date <span aria-hidden="true">*</span>
+                Date <span aria-hidden="true">*</span>
               </label>
               <input
                 id="dep-date"
@@ -446,14 +563,18 @@ export default function DepositsPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="dep-desc" className="block text-sm font-semibold">
-              Note / Description (optional)
+              Note / Reason (optional)
             </label>
             <input
               id="dep-desc"
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g., December mess advance"
+              placeholder={
+                txType === "REFUND"
+                  ? "e.g., Returned ৳200 from deposit"
+                  : "e.g., December mess advance"
+              }
               className="w-full"
             />
           </div>
@@ -466,8 +587,18 @@ export default function DepositsPage() {
             >
               Cancel
             </button>
-            <button type="submit" disabled={saving} className="btn btn-primary">
-              {saving ? "Saving..." : editing ? "Save Changes" : "Record Deposit"}
+            <button
+              type="submit"
+              disabled={saving}
+              className={`btn ${txType === "REFUND" ? "btn-danger" : "btn-primary"}`}
+            >
+              {saving
+                ? "Saving..."
+                : editing
+                  ? "Save Changes"
+                  : txType === "REFUND"
+                    ? "Record Refund (−)"
+                    : "Record Deposit (+)"}
             </button>
           </div>
         </form>
@@ -478,10 +609,10 @@ export default function DepositsPage() {
         onClose={() => setDeletingItem(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Delete Deposit Record?"
+        title={deletingItem?.type === "REFUND" ? "Delete Refund Record?" : "Delete Deposit Record?"}
         message={
           deletingItem
-            ? `Delete ${deletingItem.memberName}'s deposit of ${formatTaka(deletingItem.amount)} from ${formatDateDisplay(deletingItem.date)}? This will immediately reduce their balance.`
+            ? `Delete ${deletingItem.memberName}'s ${deletingItem.type === "REFUND" ? "refund" : "deposit"} of ${formatTaka(deletingItem.amount)} from ${formatDateDisplay(deletingItem.date)}? All balances will update automatically.`
             : ""
         }
       />

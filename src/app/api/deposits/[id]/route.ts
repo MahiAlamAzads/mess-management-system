@@ -21,6 +21,7 @@ export async function PATCH(
       where: { id },
       data: {
         ...(data.memberId !== undefined ? { memberId: data.memberId } : {}),
+        ...(data.type !== undefined ? { type: data.type } : {}),
         ...(data.amount !== undefined ? { amount: data.amount } : {}),
         ...(data.date !== undefined ? { date: parseDateOnly(data.date) } : {}),
         ...(data.paymentMethod !== undefined
@@ -39,6 +40,7 @@ export async function PATCH(
         id: updated.id,
         memberId: updated.memberId,
         memberName: updated.member.fullName,
+        type: updated.type,
         amount: toNumber(updated.amount),
         date: formatDateISO(updated.date),
         paymentMethod: updated.paymentMethod,

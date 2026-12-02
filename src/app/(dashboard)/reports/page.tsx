@@ -167,7 +167,15 @@ export default function ReportsPage() {
 
       {/* Report KPI Grid */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label="Report summary metrics">
-        <MetricCard label="Total Member Deposits" value={s ? formatTaka(s.totalDeposited) : "—"} accent="positive" />
+        <MetricCard
+          label={
+            s && (s.totalRefunded ?? 0) > 0
+              ? `Net Deposits (Refunded ${formatTaka(s.totalRefunded ?? 0)})`
+              : "Total Member Deposits"
+          }
+          value={s ? formatTaka(s.totalDeposited) : "—"}
+          accent="positive"
+        />
         <MetricCard label="Total Daily Member Spending" value={s ? formatTaka(s.totalDailyExpenses) : "—"} />
         <MetricCard label="Total Shared Expenses" value={s ? formatTaka(s.totalSharedExpenses) : "—"} />
         <MetricCard

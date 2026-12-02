@@ -63,6 +63,7 @@ export async function GET(
     const ledgerTransactions = transactions.filter(
       (t) =>
         t.type === "DEPOSIT" ||
+        t.type === "DEPOSIT_REFUND" ||
         t.type === "DAILY_EXPENSE" ||
         t.type === "FINE" ||
         t.type === "FINE_PAYMENT"
@@ -76,7 +77,11 @@ export async function GET(
       const p = toPaisa(tx.amount);
       if (tx.type === "DEPOSIT" || tx.type === "FINE_PAYMENT") {
         runningPaisa += p;
-      } else if (tx.type === "DAILY_EXPENSE" || tx.type === "FINE") {
+      } else if (
+        tx.type === "DAILY_EXPENSE" ||
+        tx.type === "FINE" ||
+        tx.type === "DEPOSIT_REFUND"
+      ) {
         runningPaisa -= p;
       }
       runningMap.set(tx.id, fromPaisa(runningPaisa));

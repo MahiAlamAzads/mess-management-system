@@ -22,6 +22,8 @@ interface MemberProfileResponse {
     status: "ACTIVE" | "INACTIVE";
     initialBalance: number;
     openingBalance: number;
+    grossDeposited: number;
+    totalRefunded: number;
     totalDeposited: number;
     totalDailySpent: number;
     totalFines: number;
@@ -169,7 +171,16 @@ export default function MemberProfilePage() {
       {m && (
         <section className="card p-5 sm:p-6 space-y-5" aria-label="Member financial summary">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <SummaryTile label="Total Deposited" value={formatTaka(m.totalDeposited)} tone="positive" />
+            <SummaryTile
+              label="Net Deposited"
+              value={formatTaka(m.totalDeposited)}
+              sub={
+                m.totalRefunded > 0
+                  ? `Deposited ${formatTaka(m.grossDeposited)} · Refunded ${formatTaka(m.totalRefunded)}`
+                  : undefined
+              }
+              tone="positive"
+            />
             <SummaryTile label="Total Daily Spending" value={formatTaka(m.totalDailySpent)} />
             <SummaryTile
               label="Fine Outstanding"
@@ -284,7 +295,8 @@ export default function MemberProfilePage() {
             className="!min-h-[38px] !py-1.5 text-sm"
           >
             <option value="ALL">All Transaction Types</option>
-            <option value="DEPOSIT">Deposits</option>
+            <option value="DEPOSIT">Deposits (জমা)</option>
+            <option value="DEPOSIT_REFUND">Deposit Refunds (ফেরত)</option>
             <option value="DAILY_EXPENSE">Daily Expenses</option>
             <option value="FINE">Fines Assigned</option>
             <option value="FINE_PAYMENT">Fine Payments</option>

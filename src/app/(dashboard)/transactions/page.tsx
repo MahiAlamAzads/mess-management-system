@@ -213,6 +213,7 @@ export default function TransactionsPage() {
               <option value="DAILY_EXPENSE">Daily Member Expenses</option>
               <option value="SHARED_EXPENSE">Shared Mess Expenses</option>
               <option value="DEPOSIT">Deposits (টাকা জমা)</option>
+              <option value="DEPOSIT_REFUND">Deposit Refunds (টাকা ফেরত)</option>
               <option value="FINE_ALL">Fines & Fine Payments</option>
               <option value="FINE">Fines Assigned (জরিমানা)</option>
               <option value="FINE_PAYMENT">Fine Payments</option>
