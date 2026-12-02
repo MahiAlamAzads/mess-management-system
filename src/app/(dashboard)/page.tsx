@@ -40,6 +40,7 @@ import {
   formatTaka,
   fromPaisa,
   getCurrentMonthISO,
+  getTransactionTypeLabel,
   toPaisa,
 } from "@/lib/money";
 
@@ -111,7 +112,7 @@ interface DashboardResponse {
 type LedgerQuickFilter = "ALL" | "DUE" | "AVAILABLE" | "FINE_DUE" | "HAS_CARRY";
 
 export default function DashboardPage() {
-  const { bi } = useLang();
+  const { lang, bi } = useLang();
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -627,10 +628,10 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 id="trend-chart-heading" className="text-base font-bold">
-                Daily & Shared Expenses
+                {bi("Daily & Shared Expenses", "দৈনিক ও শেয়ার্ড খরচ")}
               </h2>
               <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Date-wise mess spending breakdown
+                {bi("Date-wise mess spending breakdown", "তারিখ অনুযায়ী মেসের খরচের বিবরণ")}
               </p>
             </div>
             <button
@@ -640,27 +641,31 @@ export default function DashboardPage() {
               className="btn btn-secondary btn-sm"
             >
               <Table2 className="w-4 h-4" aria-hidden="true" />
-              <span>{showTrendTable ? "Show Chart" : "Show Data Table"}</span>
+              <span>
+                {showTrendTable
+                  ? bi("Show Chart", "চার্ট দেখুন")
+                  : bi("Show Data Table", "টেবিল দেখুন")}
+              </span>
             </button>
           </div>
 
           {loading ? (
             <div className="h-64 flex items-center justify-center text-sm" style={{ color: "var(--text-secondary)" }}>
-              Loading chart...
+              {bi("Loading chart...", "চার্ট লোড হচ্ছে...")}
             </div>
           ) : !data || data.expenseTrend.length === 0 ? (
             <div className="h-64 flex items-center justify-center text-sm" style={{ color: "var(--text-secondary)" }}>
-              No expenses recorded in this period yet.
+              {bi("No expenses recorded in this period yet.", "এই সময়কালে এখনো কোনো খরচ লিপিবদ্ধ হয়নি।")}
             </div>
           ) : showTrendTable ? (
             <div className="table-wrapper max-h-64 overflow-y-auto">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col" className="text-right">Daily</th>
-                    <th scope="col" className="text-right">Shared</th>
-                    <th scope="col" className="text-right">Total</th>
+                    <th scope="col">{bi("Date", "তারিখ")}</th>
+                    <th scope="col" className="text-right">{bi("Daily", "দৈনিক")}</th>
+                    <th scope="col" className="text-right">{bi("Shared", "শেয়ার্ড")}</th>
+                    <th scope="col" className="text-right">{bi("Total", "মোট")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -684,18 +689,18 @@ export default function DashboardPage() {
                   <YAxis fontSize={12} />
                   <Tooltip
                     formatter={(val: unknown) => formatTaka(Number(val ?? 0))}
-                    labelFormatter={(lbl) => `Date: ${lbl}`}
+                    labelFormatter={(lbl) => `${bi("Date:", "তারিখ:")} ${lbl}`}
                   />
                   <Legend />
                   <Bar
                     dataKey="dailyExpense"
-                    name="Daily Member Spending"
+                    name={bi("Daily Member Spending", "দৈনিক সদস্য খরচ")}
                     fill="#047857"
                     radius={[4, 4, 0, 0]}
                   />
                   <Bar
                     dataKey="sharedExpense"
-                    name="Shared Mess Bills"
+                    name={bi("Shared Mess Bills", "শেয়ার্ড মেস বিল")}
                     fill="#0284c7"
                     radius={[4, 4, 0, 0]}
                   />
@@ -710,10 +715,10 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 id="member-chart-heading" className="text-base font-bold">
-                Member-Wise Deposits vs Spending
+                {bi("Member-Wise Deposits vs Spending", "সদস্যভিত্তিক জমা বনাম খরচ")}
               </h2>
               <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Compare each member&apos;s deposits and daily expenses
+                {bi("Compare each member's deposits and daily expenses", "প্রতিটি সদস্যের জমা ও দৈনিক খরচের তুলনা")}
               </p>
             </div>
             <button
@@ -723,27 +728,31 @@ export default function DashboardPage() {
               className="btn btn-secondary btn-sm"
             >
               <Table2 className="w-4 h-4" aria-hidden="true" />
-              <span>{showMemberChartTable ? "Show Chart" : "Show Data Table"}</span>
+              <span>
+                {showMemberChartTable
+                  ? bi("Show Chart", "চার্ট দেখুন")
+                  : bi("Show Data Table", "টেবিল দেখুন")}
+              </span>
             </button>
           </div>
 
           {loading ? (
             <div className="h-64 flex items-center justify-center text-sm" style={{ color: "var(--text-secondary)" }}>
-              Loading chart...
+              {bi("Loading chart...", "চার্ট লোড হচ্ছে...")}
             </div>
           ) : !data || data.memberChart.length === 0 ? (
             <div className="h-64 flex items-center justify-center text-sm" style={{ color: "var(--text-secondary)" }}>
-              Add members to view spending comparisons.
+              {bi("Add members to view spending comparisons.", "তুলনা দেখতে আগে সদস্য যোগ করুন।")}
             </div>
           ) : showMemberChartTable ? (
             <div className="table-wrapper max-h-64 overflow-y-auto">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th scope="col">Member</th>
-                    <th scope="col" className="text-right">Deposited</th>
-                    <th scope="col" className="text-right">Spent</th>
-                    <th scope="col" className="text-right">Balance</th>
+                    <th scope="col">{bi("Member", "সদস্য")}</th>
+                    <th scope="col" className="text-right">{bi("Deposited", "মোট জমা")}</th>
+                    <th scope="col" className="text-right">{bi("Spent", "খরচ")}</th>
+                    <th scope="col" className="text-right">{bi("Balance", "ব্যালেন্স")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -769,13 +778,13 @@ export default function DashboardPage() {
                   <Legend />
                   <Bar
                     dataKey="deposited"
-                    name="Deposited (৳)"
+                    name={bi("Deposited (৳)", "মোট জমা (৳)")}
                     fill="#10b981"
                     radius={[4, 4, 0, 0]}
                   />
                   <Bar
                     dataKey="spent"
-                    name="Daily Spent (৳)"
+                    name={bi("Daily Spent (৳)", "দৈনিক খরচ (৳)")}
                     fill="#f59e0b"
                     radius={[4, 4, 0, 0]}
                   />
@@ -790,10 +799,10 @@ export default function DashboardPage() {
       <section className="space-y-3" aria-labelledby="recent-tx-heading">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="recent-tx-heading" className="text-lg font-bold">
-            Recent Activity
+            {bi("Recent Activity", "সাম্প্রতিক লেনদেন")}
           </h2>
           <Link href="/transactions" className="btn btn-secondary btn-sm">
-            <span>Full Transaction History</span>
+            <span>{bi("Full Transaction History", "সব লেনদেন দেখুন")}</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>
@@ -802,18 +811,20 @@ export default function DashboardPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Type</th>
-                <th scope="col">Member / Account</th>
-                <th scope="col">Description</th>
-                <th scope="col" className="text-right">Amount</th>
+                <th scope="col">{bi("Date", "তারিখ")}</th>
+                <th scope="col">{bi("Type", "ধরন")}</th>
+                <th scope="col">{bi("Member / Account", "সদস্য / খাত")}</th>
+                <th scope="col">{bi("Description", "বিবরণ")}</th>
+                <th scope="col" className="text-right">{bi("Amount", "পরিমাণ")}</th>
               </tr>
             </thead>
             <tbody>
               {!data || data.recentTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                    {loading ? "Loading recent activity..." : "No recent transactions."}
+                    {loading
+                      ? bi("Loading recent activity...", "সাম্প্রতিক লেনদেন লোড হচ্ছে...")
+                      : bi("No recent transactions.", "সাম্প্রতিক কোনো লেনদেন নেই।")}
                   </td>
                 </tr>
               ) : (
@@ -823,7 +834,7 @@ export default function DashboardPage() {
                     <td>
                       <StatusBadge
                         variant={tx.direction === "IN" ? "in" : "out"}
-                        label={tx.typeLabel}
+                        label={getTransactionTypeLabel(tx.type, tx.typeLabel, lang)}
                       />
                     </td>
                     <td className="font-medium">{tx.memberName}</td>

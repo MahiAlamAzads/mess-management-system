@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
+import { useLang } from "./LanguageProvider";
 
 type ThemePref = "system" | "light" | "dark";
 
@@ -22,6 +23,7 @@ function applyScheme(pref: ThemePref) {
 }
 
 export function ThemeToggle({ mode = "compact" }: { mode?: "compact" | "tri-state" }) {
+  const { bi } = useLang();
   const [pref, setPref] = useState<ThemePref>("system");
   const [systemDark, setSystemDark] = useState(false);
 
@@ -81,24 +83,29 @@ export function ThemeToggle({ mode = "compact" }: { mode?: "compact" | "tri-stat
     const options: { value: ThemePref; label: string; icon: React.ReactNode }[] = [
       {
         value: "system",
-        label: `System (${systemDark ? "Dark" : "Light"})`,
+        label: bi(
+          `System (${systemDark ? "Dark" : "Light"})`,
+          `সিস্টেম (${systemDark ? "ডার্ক" : "লাইট"})`
+        ),
         icon: <Monitor className="w-4 h-4" aria-hidden="true" />,
       },
       {
         value: "light",
-        label: "Light",
+        label: bi("Light", "লাইট"),
         icon: <Sun className="w-4 h-4" aria-hidden="true" />,
       },
       {
         value: "dark",
-        label: "Dark",
+        label: bi("Dark", "ডার্ক"),
         icon: <Moon className="w-4 h-4" aria-hidden="true" />,
       },
     ];
 
     return (
       <fieldset className="border-0 p-0 m-0">
-        <legend className="text-sm font-semibold mb-2">Color Theme</legend>
+        <legend className="text-sm font-semibold mb-2">
+          {bi("Color Theme", "রঙ ও থিম")}
+        </legend>
         <div className="flex flex-wrap gap-2">
           {options.map((opt) => {
             const active = pref === opt.value;
@@ -128,17 +135,21 @@ export function ThemeToggle({ mode = "compact" }: { mode?: "compact" | "tri-stat
       type="button"
       onClick={handleCompactToggle}
       className="btn btn-secondary btn-sm"
-      aria-label={resolvedDark ? "Switch to light theme" : "Switch to dark theme"}
+      aria-label={
+        resolvedDark
+          ? bi("Switch to light theme", "লাইট থিমে যান")
+          : bi("Switch to dark theme", "ডার্ক থিমে যান")
+      }
     >
       {resolvedDark ? (
         <>
           <Sun className="w-4 h-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Light</span>
+          <span className="hidden sm:inline">{bi("Light", "লাইট")}</span>
         </>
       ) : (
         <>
           <Moon className="w-4 h-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Dark</span>
+          <span className="hidden sm:inline">{bi("Dark", "ডার্ক")}</span>
         </>
       )}
     </button>

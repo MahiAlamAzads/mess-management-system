@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Calendar, Phone } from "lucide-react";
+import { useLang } from "@/components/LanguageProvider";
 import {
   PeriodOption,
   ScopeFilterValue,
@@ -11,7 +12,13 @@ import {
   buildScopeQueryParams,
 } from "@/components/ScopeSelector";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatDateDisplay, formatDateTimeDisplay, formatTaka, getCurrentMonthISO } from "@/lib/money";
+import {
+  formatDateDisplay,
+  formatDateTimeDisplay,
+  formatTaka,
+  getCurrentMonthISO,
+  getTransactionTypeLabel,
+} from "@/lib/money";
 
 interface MemberProfileResponse {
   member: {
@@ -61,6 +68,7 @@ interface MemberProfileResponse {
 }
 
 export default function MemberProfilePage() {
+  const { lang, bi } = useLang();
   const params = useParams<{ id: string }>();
   const memberId = params.id;
 
@@ -114,16 +122,20 @@ export default function MemberProfilePage() {
             style={{ color: "var(--accent-text)" }}
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Back to Members</span>
+            <span>{bi("Back to Members", "সদস্য তালিকায় ফিরুন")}</span>
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {m ? m.fullName : "Member Ledger"}
+              {m ? m.fullName : bi("Member Ledger", "সদস্য হিসাব")}
             </h1>
             {m && (
               <StatusBadge
                 variant={m.status === "ACTIVE" ? "active" : "inactive"}
-                label={m.status === "ACTIVE" ? "Active" : "Inactive"}
+                label={
+                  m.status === "ACTIVE"
+                    ? bi("Active", "সক্রিয়")
+                    : bi("Inactive", "নিষ্ক্রিয়")
+                }
               />
             )}
           </div>
@@ -134,7 +146,7 @@ export default function MemberProfilePage() {
             >
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="w-4 h-4" aria-hidden="true" />
-                Joined {formatDateDisplay(m.joiningDate)}
+                {bi("Joined", "যোগদান")} {formatDateDisplay(m.joiningDate)}
               </span>
               {m.phone && (
                 <span className="inline-flex items-center gap-1.5">
@@ -151,7 +163,7 @@ export default function MemberProfilePage() {
             value={scopeFilter}
             onChange={setScopeFilter}
             periods={data.periods}
-            label="Ledger Period"
+            label={bi("Ledger Period", "হিসাবের সময়কাল")}
           />
         )}
       </div>
@@ -172,42 +184,42 @@ export default function MemberProfilePage() {
 
       {/* Prominent Member Balance Ledger Card */}
       {m && (
-        <section className="card p-5 sm:p-6 space-y-5" aria-label="Member financial summary">
+        <section className="card p-5 sm:p-6 space-y-5" aria-label={bi("Member financial summary", "সদস্যের আর্থিক সারসংক্ষেপ")}>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <SummaryTile
-              label="Net Deposited"
+              label={bi("Net Deposited", "নিট জমা")}
               value={formatTaka(m.totalDeposited)}
               sub={
                 m.totalRefunded > 0
-                  ? `Deposited ${formatTaka(m.grossDeposited)} · Refunded ${formatTaka(m.totalRefunded)}`
+                  ? `${bi("Deposited", "জমা")} ${formatTaka(m.grossDeposited)} · ${bi("Refunded", "ফেরত")} ${formatTaka(m.totalRefunded)}`
                   : undefined
               }
               tone="positive"
             />
             <SummaryTile
-              label="Total Expense"
+              label={bi("Total Expense", "মোট খরচ")}
               value={formatTaka(m.totalExpense ?? m.totalDailySpent)}
               sub={
                 (m.unpaidFinesInScope ?? 0) > 0
-                  ? `Daily ${formatTaka(m.totalDailySpent)} + Unpaid Fine ${formatTaka(m.unpaidFinesInScope ?? 0)}`
-                  : "Daily spending"
+                  ? `${bi("Daily", "দৈনিক")} ${formatTaka(m.totalDailySpent)} + ${bi("Unpaid Fine", "বাকি জরিমানা")} ${formatTaka(m.unpaidFinesInScope ?? 0)}`
+                  : bi("Daily spending", "দৈনিক খরচ")
               }
             />
             <SummaryTile
-              label="Fine Outstanding"
+              label={bi("Fine Outstanding", "বাকি জরিমানা")}
               value={formatTaka(m.outstandingFines)}
-              sub={`Assigned ${formatTaka(m.totalFines)} · Paid ${formatTaka(m.totalFinesPaid)}`}
+              sub={`${bi("Assigned", "ধার্য")} ${formatTaka(m.totalFines)} · ${bi("Paid", "পরিশোধ")} ${formatTaka(m.totalFinesPaid)}`}
               tone={m.outstandingFines > 0 ? "danger" : "neutral"}
             />
             <SummaryTile
-              label="Available Balance"
+              label={bi("Available Balance", "বর্তমান ব্যালেন্স")}
               value={formatTaka(m.availableBalance)}
               sub={
                 m.previousMonthCarry !== 0
-                  ? `Includes prev. carry ${formatTaka(m.previousMonthCarry, { showSign: true })}`
+                  ? `${bi("Includes prev. carry", "আগের জেরসহ")} ${formatTaka(m.previousMonthCarry, { showSign: true })}`
                   : m.openingBalance !== 0
-                    ? `Includes opening ${formatTaka(m.openingBalance, { showSign: true })}`
-                    : "Current net balance"
+                    ? `${bi("Includes opening", "প্রারম্ভিকসহ")} ${formatTaka(m.openingBalance, { showSign: true })}`
+                    : bi("Current net balance", "বর্তমান নিট ব্যালেন্স")
               }
               tone={m.availableBalance < 0 ? "danger" : "accent"}
             />
@@ -218,12 +230,13 @@ export default function MemberProfilePage() {
             style={{ backgroundColor: "var(--bg-subtle)", color: "var(--text-secondary)" }}
           >
             <div className="tabular-nums">
-              <strong style={{ color: "var(--text-primary)" }}>Calculation: </strong>
+              <strong style={{ color: "var(--text-primary)" }}>
+                {bi("Calculation:", "হিসাব:")}{" "}
+              </strong>
               {m.openingBalance !== 0
-                ? `Opening (${formatTaka(m.openingBalance, { showSign: true })}) + `
+                ? `${bi("Opening", "জের")} (${formatTaka(m.openingBalance, { showSign: true })}) + `
                 : ""}
-              {formatTaka(m.totalDeposited)} − {formatTaka(m.totalDailySpent)} −{" "}
-              {formatTaka(m.outstandingFines)} ={" "}
+              {formatTaka(m.totalDeposited)} − {formatTaka(m.totalExpense ?? m.totalDailySpent)} ={" "}
               <strong
                 style={{
                   color:
@@ -235,7 +248,7 @@ export default function MemberProfilePage() {
             </div>
             <div className="flex flex-wrap items-center gap-4">
               <span>
-                Prev. Month Carry:{" "}
+                {bi("Prev. Month Carry:", "আগের মাসের জের:")}{" "}
                 <strong
                   className="tabular-nums"
                   style={{
@@ -251,7 +264,10 @@ export default function MemberProfilePage() {
                 </strong>
               </span>
               <span>
-                Shared Mess Bills Paid by {m.fullName}:{" "}
+                {bi(
+                  `Shared Mess Bills Paid by ${m.fullName}:`,
+                  `${m.fullName} কর্তৃক পরিশোধিত শেয়ার্ড বিল:`
+                )}{" "}
                 <strong className="tabular-nums" style={{ color: "var(--text-primary)" }}>
                   {formatTaka(m.otherPaidByMember)}
                 </strong>
@@ -265,18 +281,18 @@ export default function MemberProfilePage() {
       {data && data.fines.length > 0 && (
         <section className="space-y-3" aria-labelledby="member-fines-heading">
           <h2 id="member-fines-heading" className="text-lg font-bold">
-            Fine History (জরিমানা)
+            {bi("Fine History (জরিমানা)", "জরিমানার ইতিহাস")}
           </h2>
           <div className="table-wrapper" role="region" aria-labelledby="member-fines-heading" tabIndex={0}>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Reason</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" className="text-right">Fine</th>
-                  <th scope="col" className="text-right">Paid</th>
-                  <th scope="col" className="text-right">Remaining</th>
+                  <th scope="col">{bi("Date", "তারিখ")}</th>
+                  <th scope="col">{bi("Reason", "কারণ")}</th>
+                  <th scope="col">{bi("Status", "অবস্থা")}</th>
+                  <th scope="col" className="text-right">{bi("Fine", "জরিমানা")}</th>
+                  <th scope="col" className="text-right">{bi("Paid", "পরিশোধ")}</th>
+                  <th scope="col" className="text-right">{bi("Remaining", "বাকি")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -295,10 +311,10 @@ export default function MemberProfilePage() {
                         }
                         label={
                           f.status === "PAID"
-                            ? "Paid"
+                            ? bi("Paid", "পরিশোধিত")
                             : f.status === "PARTIAL"
-                              ? "Partial"
-                              : "Unpaid"
+                              ? bi("Partial", "আংশিক")
+                              : bi("Unpaid", "বাকি")
                         }
                       />
                     </td>
@@ -319,21 +335,21 @@ export default function MemberProfilePage() {
       <section className="space-y-3" aria-labelledby="member-tx-heading">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="member-tx-heading" className="text-lg font-bold">
-            Complete Transaction History
+            {bi("Complete Transaction History", "সম্পূর্ণ লেনদেনের ইতিহাস")}
           </h2>
           <select
-            aria-label="Filter transactions by type"
+            aria-label={bi("Filter transactions by type", "লেনদেনের ধরন ফিল্টার")}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className="!min-h-[38px] !py-1.5 text-sm"
           >
-            <option value="ALL">All Transaction Types</option>
-            <option value="DEPOSIT">Deposits (জমা)</option>
-            <option value="DEPOSIT_REFUND">Deposit Refunds (ফেরত)</option>
-            <option value="DAILY_EXPENSE">Daily Expenses</option>
-            <option value="FINE">Fines Assigned</option>
-            <option value="FINE_PAYMENT">Fine Payments</option>
-            <option value="SHARED_EXPENSE">Shared Expenses Paid</option>
+            <option value="ALL">{bi("All Transaction Types", "সব ধরনের লেনদেন")}</option>
+            <option value="DEPOSIT">{bi("Deposits (জমা)", "টাকা জমা")}</option>
+            <option value="DEPOSIT_REFUND">{bi("Deposit Refunds (ফেরত)", "টাকা ফেরত")}</option>
+            <option value="DAILY_EXPENSE">{bi("Daily Expenses", "দৈনিক খরচ")}</option>
+            <option value="FINE">{bi("Fines Assigned", "ধার্য জরিমানা")}</option>
+            <option value="FINE_PAYMENT">{bi("Fine Payments", "জরিমানা পরিশোধ")}</option>
+            <option value="SHARED_EXPENSE">{bi("Shared Expenses Paid", "শেয়ার্ড খরচ")}</option>
           </select>
         </div>
 
@@ -341,20 +357,22 @@ export default function MemberProfilePage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Type</th>
-                <th scope="col">Description</th>
-                <th scope="col">Method / Status</th>
-                <th scope="col" className="text-right">Amount</th>
-                <th scope="col" className="text-right">Running Balance</th>
-                <th scope="col">Recorded</th>
+                <th scope="col">{bi("Date", "তারিখ")}</th>
+                <th scope="col">{bi("Type", "ধরন")}</th>
+                <th scope="col">{bi("Description", "বিবরণ")}</th>
+                <th scope="col">{bi("Method / Status", "মাধ্যম / অবস্থা")}</th>
+                <th scope="col" className="text-right">{bi("Amount", "পরিমাণ")}</th>
+                <th scope="col" className="text-right">{bi("Running Balance", "চলমান ব্যালেন্স")}</th>
+                <th scope="col">{bi("Recorded", "লিপিবদ্ধ সময়")}</th>
               </tr>
             </thead>
             <tbody>
               {visibleTx.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                    {loading ? "Loading member ledger..." : "No transactions found for this filter."}
+                    {loading
+                      ? bi("Loading member ledger...", "সদস্যের হিসাব লোড হচ্ছে...")
+                      : bi("No transactions found for this filter.", "এই ফিল্টারে কোনো লেনদেন পাওয়া যায়নি।")}
                   </td>
                 </tr>
               ) : (
@@ -364,7 +382,7 @@ export default function MemberProfilePage() {
                     <td>
                       <StatusBadge
                         variant={tx.direction === "IN" ? "in" : "out"}
-                        label={tx.typeLabel}
+                        label={getTransactionTypeLabel(tx.type, tx.typeLabel, lang)}
                       />
                     </td>
                     <td>{tx.description}</td>

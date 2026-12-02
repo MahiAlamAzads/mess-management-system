@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
+import { useLang } from "./LanguageProvider";
 import { ModalDialog } from "./ModalDialog";
 
 interface ConfirmDialogProps {
@@ -21,11 +22,15 @@ export function ConfirmDialog({
   onConfirm,
   title,
   message,
-  confirmLabel = "Confirm Delete",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   loading = false,
   variant = "danger",
 }: ConfirmDialogProps) {
+  const { bi } = useLang();
+  const resolvedConfirm = confirmLabel ?? bi("Confirm Delete", "মুছে ফেলুন");
+  const resolvedCancel = cancelLabel ?? bi("Cancel", "বাতিল");
+
   return (
     <ModalDialog open={open} onClose={onClose} title={title}>
       <div className="space-y-5">
@@ -53,7 +58,7 @@ export function ConfirmDialog({
             disabled={loading}
             className="btn btn-secondary"
           >
-            {cancelLabel}
+            {resolvedCancel}
           </button>
           <button
             type="button"
@@ -61,7 +66,7 @@ export function ConfirmDialog({
             disabled={loading}
             className={`btn ${variant === "danger" ? "btn-danger" : "btn-primary"}`}
           >
-            {loading ? "Processing..." : confirmLabel}
+            {loading ? bi("Processing...", "প্রসেস হচ্ছে...") : resolvedConfirm}
           </button>
         </div>
       </div>

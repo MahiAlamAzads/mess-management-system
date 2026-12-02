@@ -18,6 +18,7 @@ import {
   formatDateDisplay,
   formatTaka,
   getCurrentMonthISO,
+  getPaymentMethodLabel,
   getTodayISO,
 } from "@/lib/money";
 
@@ -58,7 +59,7 @@ interface DepositsResponse {
 }
 
 export default function DepositsPage() {
-  const { bi } = useLang();
+  const { lang, bi } = useLang();
   const [data, setData] = useState<DepositsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -171,10 +172,16 @@ export default function DepositsPage() {
       setFeedback({
         type: "success",
         text: editing
-          ? "Record updated and balances recalculated."
+          ? bi("Record updated and balances recalculated.", "রেকর্ড আপডেট এবং ব্যালেন্স পুনরায় হিসাব হয়েছে।")
           : txType === "REFUND"
-            ? `Refund of ${formatTaka(Number(amount))} recorded (deducted from member balance & mess fund).`
-            : `Deposit of ${formatTaka(Number(amount))} recorded successfully.`,
+            ? bi(
+                `Refund of ${formatTaka(Number(amount))} recorded (deducted from member balance & mess fund).`,
+                `${formatTaka(Number(amount))} টাকা ফেরত লিপিবদ্ধ হয়েছে (সদস্যের ব্যালেন্স ও মেস ফান্ড থেকে বাদ গেছে)।`
+              )
+            : bi(
+                `Deposit of ${formatTaka(Number(amount))} recorded successfully.`,
+                `${formatTaka(Number(amount))} টাকা জমা সফলভাবে লিপিবদ্ধ হয়েছে।`
+              ),
       });
       await loadDeposits();
     } finally {
@@ -191,11 +198,17 @@ export default function DepositsPage() {
       });
       if (!res.ok) {
         const json = await res.json();
-        setFeedback({ type: "error", text: json.error || "Failed to delete record." });
+        setFeedback({
+          type: "error",
+          text: json.error || bi("Failed to delete record.", "রেকর্ড মুছে ফেলা যায়নি।"),
+        });
         return;
       }
       setDeletingItem(null);
-      setFeedback({ type: "success", text: "Record deleted and balances recalculated." });
+      setFeedback({
+        type: "success",
+        text: bi("Record deleted and balances recalculated.", "রেকর্ড মুছে ফেলা হয়েছে এবং ব্যালেন্স আপডেট হয়েছে।"),
+      });
       await loadDeposits();
     } finally {
       setDeleting(false);
@@ -243,7 +256,7 @@ export default function DepositsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Deposited (টাকা জমা)
+            {bi("Total Deposited (টাকা জমা)", "মোট টাকা জমা")}
           </div>
           <div
             className="text-2xl font-extrabold mt-1 tabular-nums"
@@ -254,7 +267,7 @@ export default function DepositsPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Refunded (টাকা ফেরত)
+            {bi("Total Refunded (টাকা ফেরত)", "মোট টাকা ফেরত")}
           </div>
           <div
             className="text-2xl font-extrabold mt-1 tabular-nums"
@@ -277,7 +290,7 @@ export default function DepositsPage() {
         >
           <div>
             <div className="text-xs font-semibold uppercase" style={{ color: "var(--accent-text)" }}>
-              Net Deposits
+              {bi("Net Deposits", "নিট জমা")}
             </div>
             <div
               className="text-2xl font-extrabold mt-1 tabular-nums"
@@ -300,22 +313,22 @@ export default function DepositsPage() {
           />
         )}
         <select
-          aria-label="Filter by deposit or refund type"
+          aria-label={bi("Filter by deposit or refund type", "জমা বা ফেরত ফিল্টার")}
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as "" | "DEPOSIT" | "REFUND")}
           className="!min-h-[42px] text-sm"
         >
-          <option value="">Deposits & Refunds</option>
-          <option value="DEPOSIT">Deposits Only (জমা)</option>
-          <option value="REFUND">Refunds Only (ফেরত)</option>
+          <option value="">{bi("Deposits & Refunds", "জমা ও ফেরত সব")}</option>
+          <option value="DEPOSIT">{bi("Deposits Only (জমা)", "শুধু টাকা জমা")}</option>
+          <option value="REFUND">{bi("Refunds Only (ফেরত)", "শুধু টাকা ফেরত")}</option>
         </select>
         <select
-          aria-label="Filter deposits by member"
+          aria-label={bi("Filter deposits by member", "সদস্য অনুযায়ী ফিল্টার")}
           value={memberFilter}
           onChange={(e) => setMemberFilter(e.target.value)}
           className="!min-h-[42px] text-sm"
         >
-          <option value="">All Members</option>
+          <option value="">{bi("All Members", "সব সদস্য")}</option>
           {data?.members.map((m) => (
             <option key={m.id} value={m.id}>
               {m.fullName}
@@ -323,15 +336,15 @@ export default function DepositsPage() {
           ))}
         </select>
         <select
-          aria-label="Filter deposits by payment method"
+          aria-label={bi("Filter deposits by payment method", "পেমেন্ট মাধ্যম ফিল্টার")}
           value={methodFilter}
           onChange={(e) => setMethodFilter(e.target.value)}
           className="!min-h-[42px] text-sm"
         >
-          <option value="">All Methods</option>
-          {Object.entries(PAYMENT_METHOD_LABELS).map(([k, lbl]) => (
+          <option value="">{bi("All Methods", "সব মাধ্যম")}</option>
+          {Object.keys(PAYMENT_METHOD_LABELS).map((k) => (
             <option key={k} value={k}>
-              {lbl}
+              {getPaymentMethodLabel(k, lang)}
             </option>
           ))}
         </select>
@@ -339,15 +352,18 @@ export default function DepositsPage() {
 
       {/* Member-wise Net Deposit Summary */}
       {data && data.memberTotals.length > 0 && (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Member-wise deposit totals">
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label={bi("Member-wise deposit totals", "সদস্যভিত্তিক মোট জমা")}>
           {data.memberTotals.map((mt) => (
             <div key={mt.memberId} className="card p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="font-bold text-sm truncate">{mt.memberName}</div>
                 <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                   {mt.refunded > 0
-                    ? `Deposited ${formatTaka(mt.gross)} · Refunded ${formatTaka(mt.refunded)}`
-                    : `${mt.count} record${mt.count === 1 ? "" : "s"}`}
+                    ? `${bi("Deposited", "জমা")} ${formatTaka(mt.gross)} · ${bi("Refunded", "ফেরত")} ${formatTaka(mt.refunded)}`
+                    : bi(
+                        `${mt.count} record${mt.count === 1 ? "" : "s"}`,
+                        `${mt.count}টি রেকর্ড`
+                      )}
                 </div>
               </div>
               <div
@@ -364,24 +380,29 @@ export default function DepositsPage() {
       )}
 
       {/* History Table */}
-      <div className="table-wrapper" role="region" aria-label="Deposit and refund history" tabIndex={0}>
+      <div className="table-wrapper" role="region" aria-label={bi("Deposit and refund history", "জমা ও ফেরতের ইতিহাস")} tabIndex={0}>
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Type</th>
-              <th scope="col">Member</th>
-              <th scope="col">Method</th>
-              <th scope="col">Reference / Note</th>
-              <th scope="col" className="text-right">Amount</th>
-              <th scope="col" className="text-right">Actions</th>
+              <th scope="col">{bi("Date", "তারিখ")}</th>
+              <th scope="col">{bi("Type", "ধরন")}</th>
+              <th scope="col">{bi("Member", "সদস্য")}</th>
+              <th scope="col">{bi("Method", "মাধ্যম")}</th>
+              <th scope="col">{bi("Reference / Note", "রেফারেন্স / নোট")}</th>
+              <th scope="col" className="text-right">{bi("Amount", "পরিমাণ")}</th>
+              <th scope="col" className="text-right">{bi("Actions", "অ্যাকশন")}</th>
             </tr>
           </thead>
           <tbody>
             {!data || data.deposits.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                  {loading ? "Loading records..." : "No deposits or refunds recorded for this filter."}
+                  {loading
+                    ? bi("Loading records...", "তথ্য লোড হচ্ছে...")
+                    : bi(
+                        "No deposits or refunds recorded for this filter.",
+                        "এই ফিল্টারে কোনো জমা বা ফেরত পাওয়া যায়নি।"
+                      )}
                 </td>
               </tr>
             ) : (
@@ -393,7 +414,11 @@ export default function DepositsPage() {
                     <td>
                       <StatusBadge
                         variant={isRefund ? "out" : "in"}
-                        label={isRefund ? "Refund (ফেরত)" : "Deposit (জমা)"}
+                        label={
+                          isRefund
+                            ? bi("Refund (ফেরত)", "টাকা ফেরত")
+                            : bi("Deposit (জমা)", "টাকা জমা")
+                        }
                       />
                     </td>
                     <th scope="row" className="font-semibold">{d.memberName}</th>
@@ -405,11 +430,11 @@ export default function DepositsPage() {
                           borderColor: "var(--border-default)",
                         }}
                       >
-                        {PAYMENT_METHOD_LABELS[d.paymentMethod] ?? d.paymentMethod}
+                        {getPaymentMethodLabel(d.paymentMethod, lang)}
                       </span>
                     </td>
                     <td style={{ color: "var(--text-secondary)" }}>
-                      {[d.description, d.reference ? `Ref: ${d.reference}` : ""]
+                      {[d.description, d.reference ? `${bi("Ref:", "রেফ:")} ${d.reference}` : ""]
                         .filter(Boolean)
                         .join(" · ") || "—"}
                     </td>
@@ -429,27 +454,27 @@ export default function DepositsPage() {
                             type="button"
                             onClick={() => openAdd("REFUND", d.memberId)}
                             className="btn btn-secondary btn-sm"
-                            aria-label={`Record refund for ${d.memberName}`}
+                            aria-label={bi(`Record refund for ${d.memberName}`, `${d.memberName}-কে টাকা ফেরত দিন`)}
                           >
                             <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Refund</span>
+                            <span>{bi("Refund", "ফেরত")}</span>
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => openEdit(d)}
                           className="btn btn-secondary btn-sm"
-                          aria-label={`Edit ${isRefund ? "refund" : "deposit"} for ${d.memberName}`}
+                          aria-label={bi(`Edit ${isRefund ? "refund" : "deposit"} for ${d.memberName}`, `${d.memberName}-এর রেকর্ড সম্পাদনা`)}
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Edit</span>
+                          <span>{bi("Edit", "সম্পাদনা")}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeletingItem(d)}
                           className="btn btn-ghost btn-sm"
                           style={{ color: "var(--danger)" }}
-                          aria-label={`Delete ${isRefund ? "refund" : "deposit"} for ${d.memberName}`}
+                          aria-label={bi(`Delete ${isRefund ? "refund" : "deposit"} for ${d.memberName}`, `${d.memberName}-এর রেকর্ড মুছুন`)}
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -469,21 +494,27 @@ export default function DepositsPage() {
         onClose={() => setModalOpen(false)}
         title={
           editing
-            ? "Edit Deposit / Refund"
+            ? bi("Edit Deposit / Refund", "জমা / ফেরত সম্পাদনা")
             : txType === "REFUND"
-              ? "Record Deposit Refund (টাকা ফেরত)"
-              : "Add Member Deposit (টাকা জমা)"
+              ? bi("Record Deposit Refund (টাকা ফেরত)", "টাকা ফেরত এন্ট্রি")
+              : bi("Add Member Deposit (টাকা জমা)", "সদস্যের টাকা জমা")
         }
         description={
           txType === "REFUND"
-            ? "Enter a positive amount — it will automatically deduct from the member's balance and mess fund."
-            : "Record money added by a member to the mess fund."
+            ? bi(
+                "Enter a positive amount — it will automatically deduct from the member's balance and mess fund.",
+                "ধনাত্মক পরিমাণ লিখুন — এটি স্বয়ংক্রিয়ভাবে সদস্যের ব্যালেন্স ও মেস ফান্ড থেকে কমে যাবে।"
+              )
+            : bi(
+                "Record money added by a member to the mess fund.",
+                "সদস্য মেস ফান্ডে যে টাকা জমা দিয়েছেন তা লিপিবদ্ধ করুন।"
+              )
         }
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="dep-type" className="block text-sm font-semibold">
-              Transaction Type <span aria-hidden="true">*</span>
+              {bi("Transaction Type", "লেনদেনের ধরন")} <span aria-hidden="true">*</span>
             </label>
             <select
               id="dep-type"
@@ -491,14 +522,14 @@ export default function DepositsPage() {
               onChange={(e) => setTxType(e.target.value as "DEPOSIT" | "REFUND")}
               className="w-full"
             >
-              <option value="DEPOSIT">Deposit — টাকা জমা (+)</option>
-              <option value="REFUND">Refund / Withdraw — টাকা ফেরত (−)</option>
+              <option value="DEPOSIT">{bi("Deposit — টাকা জমা (+)", "টাকা জমা (+)")}</option>
+              <option value="REFUND">{bi("Refund / Withdraw — টাকা ফেরত (−)", "টাকা ফেরত / উত্তোলন (−)")}</option>
             </select>
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="dep-member" className="block text-sm font-semibold">
-              Member <span aria-hidden="true">*</span>
+              {bi("Member", "সদস্য")} <span aria-hidden="true">*</span>
             </label>
             <select
               id="dep-member"
@@ -508,11 +539,11 @@ export default function DepositsPage() {
               className="w-full"
             >
               <option value="" disabled>
-                Select member
+                {bi("Select member", "সদস্য নির্বাচন করুন")}
               </option>
               {data?.members.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.fullName} {m.status === "INACTIVE" ? "(Inactive)" : ""}
+                  {m.fullName} {m.status === "INACTIVE" ? bi("(Inactive)", "(নিষ্ক্রিয়)") : ""}
                 </option>
               ))}
             </select>
@@ -526,13 +557,13 @@ export default function DepositsPage() {
                 }}
               >
                 <span>
-                  Net Deposited:{" "}
+                  {bi("Net Deposited:", "নিট জমা:")}{" "}
                   <strong className="tabular-nums" style={{ color: "var(--text-primary)" }}>
                     {formatTaka(selectedMemberInfo.totalDeposited)}
                   </strong>
                 </span>
                 <span>
-                  Available Balance:{" "}
+                  {bi("Available Balance:", "বর্তমান ব্যালেন্স:")}{" "}
                   <strong
                     className="tabular-nums"
                     style={{
@@ -547,7 +578,9 @@ export default function DepositsPage() {
                 </span>
                 {txType === "REFUND" && validPositiveAmount > 0 && !editing && (
                   <span className="w-full pt-1 border-t tabular-nums" style={{ borderColor: "var(--border-default)" }}>
-                    After <strong>{formatTaka(validPositiveAmount)}</strong> refund → New Balance:{" "}
+                    {bi("After", "ফেরত দেওয়ার পর")}{" "}
+                    <strong>{formatTaka(validPositiveAmount)}</strong>{" "}
+                    {bi("refund → New Balance:", "→ নতুন ব্যালেন্স:")}{" "}
                     <strong
                       style={{
                         color:
@@ -567,7 +600,9 @@ export default function DepositsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="dep-amount" className="block text-sm font-semibold">
-                {txType === "REFUND" ? "Refund Amount (৳)" : "Deposit Amount (৳)"}{" "}
+                {txType === "REFUND"
+                  ? bi("Refund Amount (৳)", "ফেরতের পরিমাণ (৳)")
+                  : bi("Deposit Amount (৳)", "জমার পরিমাণ (৳)")}{" "}
                 <span aria-hidden="true">*</span>
               </label>
               <input
@@ -579,14 +614,18 @@ export default function DepositsPage() {
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder={txType === "REFUND" ? "e.g., 200" : "e.g., 2000"}
+                placeholder={
+                  txType === "REFUND"
+                    ? bi("e.g., 200", "যেমন: 200")
+                    : bi("e.g., 2000", "যেমন: 2000")
+                }
                 className="w-full tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="dep-date" className="block text-sm font-semibold">
-                Date <span aria-hidden="true">*</span>
+                {bi("Date", "তারিখ")} <span aria-hidden="true">*</span>
               </label>
               <input
                 id="dep-date"
@@ -602,7 +641,7 @@ export default function DepositsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="dep-method" className="block text-sm font-semibold">
-                Payment Method
+                {bi("Payment Method", "পেমেন্ট মাধ্যম")}
               </label>
               <select
                 id="dep-method"
@@ -610,9 +649,9 @@ export default function DepositsPage() {
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="w-full"
               >
-                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, lbl]) => (
+                {Object.keys(PAYMENT_METHOD_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {lbl}
+                    {getPaymentMethodLabel(k, lang)}
                   </option>
                 ))}
               </select>
@@ -620,14 +659,14 @@ export default function DepositsPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="dep-ref" className="block text-sm font-semibold">
-                Transaction Ref (optional)
+                {bi("Transaction Ref (optional)", "ট্রানজেকশন রেফ (ঐচ্ছিক)")}
               </label>
               <input
                 id="dep-ref"
                 type="text"
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
-                placeholder="bKash/Nagad TrxID"
+                placeholder={bi("bKash/Nagad TrxID", "বিকাশ/নগদ TrxID")}
                 className="w-full"
               />
             </div>
@@ -635,7 +674,7 @@ export default function DepositsPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="dep-desc" className="block text-sm font-semibold">
-              Note / Reason (optional)
+              {bi("Note / Reason (optional)", "নোট / কারণ (ঐচ্ছিক)")}
             </label>
             <input
               id="dep-desc"
@@ -644,8 +683,8 @@ export default function DepositsPage() {
               onChange={(e) => setDescription(e.target.value)}
               placeholder={
                 txType === "REFUND"
-                  ? "e.g., Returned ৳200 from deposit"
-                  : "e.g., December mess advance"
+                  ? bi("e.g., Returned ৳200 from deposit", "যেমন: জমা থেকে ৳২০০ ফেরত")
+                  : bi("e.g., December mess advance", "যেমন: ডিসেম্বর মাসের জমা")
               }
               className="w-full"
             />
@@ -657,7 +696,7 @@ export default function DepositsPage() {
               onClick={() => setModalOpen(false)}
               className="btn btn-secondary"
             >
-              Cancel
+              {bi("Cancel", "বাতিল")}
             </button>
             <button
               type="submit"
@@ -665,12 +704,12 @@ export default function DepositsPage() {
               className={`btn ${txType === "REFUND" ? "btn-danger" : "btn-primary"}`}
             >
               {saving
-                ? "Saving..."
+                ? bi("Saving...", "সংরক্ষণ হচ্ছে...")
                 : editing
-                  ? "Save Changes"
+                  ? bi("Save Changes", "পরিবর্তন সংরক্ষণ")
                   : txType === "REFUND"
-                    ? "Record Refund (−)"
-                    : "Record Deposit (+)"}
+                    ? bi("Record Refund (−)", "টাকা ফেরত সংরক্ষণ (−)")
+                    : bi("Record Deposit (+)", "টাকা জমা সংরক্ষণ (+)")}
             </button>
           </div>
         </form>
@@ -681,10 +720,17 @@ export default function DepositsPage() {
         onClose={() => setDeletingItem(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title={deletingItem?.type === "REFUND" ? "Delete Refund Record?" : "Delete Deposit Record?"}
+        title={
+          deletingItem?.type === "REFUND"
+            ? bi("Delete Refund Record?", "টাকা ফেরতের রেকর্ড মুছবেন?")
+            : bi("Delete Deposit Record?", "টাকা জমার রেকর্ড মুছবেন?")
+        }
         message={
           deletingItem
-            ? `Delete ${deletingItem.memberName}'s ${deletingItem.type === "REFUND" ? "refund" : "deposit"} of ${formatTaka(deletingItem.amount)} from ${formatDateDisplay(deletingItem.date)}? All balances will update automatically.`
+            ? bi(
+                `Delete ${deletingItem.memberName}'s ${deletingItem.type === "REFUND" ? "refund" : "deposit"} of ${formatTaka(deletingItem.amount)} from ${formatDateDisplay(deletingItem.date)}? All balances will update automatically.`,
+                `${formatDateDisplay(deletingItem.date)} তারিখে ${deletingItem.memberName}-এর ${formatTaka(deletingItem.amount)} ${deletingItem.type === "REFUND" ? "ফেরত" : "জমা"} রেকর্ডটি মুছে ফেলবেন? সব ব্যালেন্স স্বয়ংক্রিয়ভাবে আপডেট হবে।`
+              )
             : ""
         }
       />

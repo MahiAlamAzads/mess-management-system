@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { useLang } from "./LanguageProvider";
 
 export interface FeedbackMessage {
   type: "success" | "error" | "info";
@@ -14,6 +15,7 @@ export function ToastBanner({
   feedback: FeedbackMessage | null;
   onDismiss: () => void;
 }) {
+  const { bi } = useLang();
   if (!feedback) return null;
 
   const isError = feedback.type === "error";
@@ -56,7 +58,7 @@ export function ToastBanner({
         type="button"
         onClick={onDismiss}
         className="p-1 rounded-lg hover:opacity-80 shrink-0"
-        aria-label="Dismiss notification"
+        aria-label={bi("Dismiss notification", "বার্তা বন্ধ করুন")}
       >
         <X className="w-4 h-4" aria-hidden="true" />
       </button>

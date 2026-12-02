@@ -171,11 +171,20 @@ export default function DailyExpensesPage() {
       setBatchValues({});
       setFeedback({
         type: "success",
-        text: `Saved ${json.count} daily expense record${json.count === 1 ? "" : "s"} for ${formatDateDisplay(selectedDate)}.`,
+        text: bi(
+          `Saved ${json.count} daily expense record${json.count === 1 ? "" : "s"} for ${formatDateDisplay(selectedDate)}.`,
+          `${formatDateDisplay(selectedDate)} তারিখের ${json.count}টি দৈনিক খরচ সংরক্ষণ হয়েছে।`
+        ),
       });
       await loadData(selectedDate, selectedMonth);
     } catch {
-      setFeedback({ type: "error", text: "Network error while saving daily expenses." });
+      setFeedback({
+        type: "error",
+        text: bi(
+          "Network error while saving daily expenses.",
+          "দৈনিক খরচ সংরক্ষণে নেটওয়ার্ক সমস্যা হয়েছে।"
+        ),
+      });
     } finally {
       setSavingBatch(false);
     }
@@ -193,7 +202,10 @@ export default function DailyExpensesPage() {
       if (!Number.isFinite(num) || num <= 0) {
         setFeedback({
           type: "error",
-          text: `Enter a valid amount greater than ৳0 for ${m.fullName}.`,
+          text: bi(
+            `Enter a valid amount greater than ৳0 for ${m.fullName}.`,
+            `${m.fullName}-এর জন্য ৳০ এর বেশি সঠিক পরিমাণ লিখুন।`
+          ),
         });
         return;
       }
@@ -207,7 +219,10 @@ export default function DailyExpensesPage() {
     if (entries.length === 0) {
       setFeedback({
         type: "error",
-        text: "Enter an amount for at least one member before saving.",
+        text: bi(
+          "Enter an amount for at least one member before saving.",
+          "সংরক্ষণ করার আগে কমপক্ষে একজন সদস্যের খরচ লিখুন।"
+        ),
       });
       return;
     }
@@ -238,11 +253,17 @@ export default function DailyExpensesPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "error", text: json.error || "Failed to update expense." });
+        setFeedback({
+          type: "error",
+          text: json.error || bi("Failed to update expense.", "খরচ আপডেট করা যায়নি।"),
+        });
         return;
       }
       setEditingEntry(null);
-      setFeedback({ type: "success", text: "Expense record updated." });
+      setFeedback({
+        type: "success",
+        text: bi("Expense record updated.", "খরচের রেকর্ড আপডেট হয়েছে।"),
+      });
       await loadData(selectedDate, selectedMonth);
     } finally {
       setSavingEdit(false);
@@ -258,11 +279,17 @@ export default function DailyExpensesPage() {
       });
       if (!res.ok) {
         const json = await res.json();
-        setFeedback({ type: "error", text: json.error || "Failed to delete expense." });
+        setFeedback({
+          type: "error",
+          text: json.error || bi("Failed to delete expense.", "খরচ মুছে ফেলা যায়নি।"),
+        });
         return;
       }
       setDeletingEntry(null);
-      setFeedback({ type: "success", text: "Expense record deleted." });
+      setFeedback({
+        type: "success",
+        text: bi("Expense record deleted.", "খরচের রেকর্ড মুছে ফেলা হয়েছে।"),
+      });
       await loadData(selectedDate, selectedMonth);
     } finally {
       setDeleting(false);
@@ -297,14 +324,14 @@ export default function DailyExpensesPage() {
             type="button"
             onClick={() => handleDateChange(shiftDateISO(selectedDate, -1))}
             className="btn btn-secondary btn-sm !px-2.5"
-            aria-label="Previous day"
+            aria-label={bi("Previous day", "আগের দিন")}
           >
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Prev</span>
+            <span className="hidden sm:inline">{bi("Prev", "আগে")}</span>
           </button>
 
           <label htmlFor="expense-date-picker" className="sr-only">
-            Select expense date
+            {bi("Select expense date", "খরচের তারিখ নির্বাচন করুন")}
           </label>
           <input
             id="expense-date-picker"
@@ -320,9 +347,9 @@ export default function DailyExpensesPage() {
             type="button"
             onClick={() => handleDateChange(shiftDateISO(selectedDate, 1))}
             className="btn btn-secondary btn-sm !px-2.5"
-            aria-label="Next day"
+            aria-label={bi("Next day", "পরের দিন")}
           >
-            <span className="hidden sm:inline">Next</span>
+            <span className="hidden sm:inline">{bi("Next", "পরে")}</span>
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
 
@@ -331,7 +358,7 @@ export default function DailyExpensesPage() {
             onClick={() => handleDateChange(getTodayISO())}
             className="btn btn-ghost btn-sm"
           >
-            Today
+            {bi("Today", "আজ")}
           </button>
         </div>
       </div>
@@ -344,10 +371,15 @@ export default function DailyExpensesPage() {
           <div>
             <h2 id="batch-entry-heading" className="text-lg font-bold flex items-center gap-2">
               <Calendar className="w-5 h-5" style={{ color: "var(--accent)" }} aria-hidden="true" />
-              <span>Daily Expense Entry — {formatDateDisplay(selectedDate)}</span>
+              <span>
+                {bi("Daily Expense Entry", "দৈনিক খরচ এন্ট্রি")} — {formatDateDisplay(selectedDate)}
+              </span>
             </h2>
             <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
-              Enter amounts for all members who spent today. Leave blank to skip a member.
+              {bi(
+                "Enter amounts for all members who spent today. Leave blank to skip a member.",
+                "যাঁরা আজ খরচ করেছেন তাঁদের পরিমাণ লিখুন। খরচ না থাকলে ঘর ফাঁকা রাখুন।"
+              )}
             </p>
           </div>
           <div
@@ -358,7 +390,7 @@ export default function DailyExpensesPage() {
             }}
           >
             <div className="text-xs font-semibold uppercase" style={{ color: "var(--accent-text)" }}>
-              Entry Batch Total
+              {bi("Entry Batch Total", "এই এন্ট্রির মোট")}
             </div>
             <div
               className="text-2xl font-extrabold tabular-nums"
@@ -373,8 +405,11 @@ export default function DailyExpensesPage() {
           {!data || data.activeMembers.length === 0 ? (
             <p className="text-sm py-4" style={{ color: "var(--text-secondary)" }}>
               {loading
-                ? "Loading active members..."
-                : "No active members found. Add active members first to enter daily expenses."}
+                ? bi("Loading active members...", "সক্রিয় সদস্য তালিকা লোড হচ্ছে...")
+                : bi(
+                    "No active members found. Add active members first to enter daily expenses.",
+                    "কোনো সক্রিয় সদস্য পাওয়া যায়নি। আগে সক্রিয় সদস্য যোগ করুন।"
+                  )}
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -405,7 +440,7 @@ export default function DailyExpensesPage() {
                           }}
                         >
                           <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                          Already {formatTaka(existing.total)} ({existing.count})
+                          {bi("Already", "ইতিমধ্যে")} {formatTaka(existing.total)} ({existing.count})
                         </span>
                       )}
                     </div>
@@ -441,12 +476,15 @@ export default function DailyExpensesPage() {
                       </div>
                       <div>
                         <label htmlFor={noteId} className="sr-only">
-                          Optional note for {member.fullName}
+                          {bi(`Optional note for ${member.fullName}`, `${member.fullName}-এর জন্য নোট (ঐচ্ছিক)`)}
                         </label>
                         <input
                           id={noteId}
                           type="text"
-                          placeholder="Optional note (e.g., Bazar, Lunch)"
+                          placeholder={bi(
+                            "Optional note (e.g., Bazar, Lunch)",
+                            "নোট (ঐচ্ছিক, যেমন: বাজার, দুপুর)"
+                          )}
                           value={curVal.note}
                           onChange={(e) =>
                             setBatchValues((prev) => ({
@@ -469,7 +507,10 @@ export default function DailyExpensesPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="text-sm" style={{ color: "var(--text-secondary)" }}>
-              Recorded on {formatDateDisplay(selectedDate)} so far:{" "}
+              {bi(
+                `Recorded on ${formatDateDisplay(selectedDate)} so far:`,
+                `${formatDateDisplay(selectedDate)} তারিখে এ পর্যন্ত লিপিবদ্ধ:`
+              )}{" "}
               <strong style={{ color: "var(--text-primary)" }}>
                 {formatTaka(data?.dayTotal ?? 0)}
               </strong>
@@ -480,7 +521,7 @@ export default function DailyExpensesPage() {
                 onClick={() => setBatchValues({})}
                 className="btn btn-secondary"
               >
-                Clear Form
+                {bi("Clear Form", "ফর্ম মুছুন")}
               </button>
               <button
                 type="submit"
@@ -490,8 +531,8 @@ export default function DailyExpensesPage() {
                 <Save className="w-4 h-4" aria-hidden="true" />
                 <span>
                   {savingBatch
-                    ? "Saving..."
-                    : `Save Daily Expenses (${formatTaka(batchTotal)})`}
+                    ? bi("Saving...", "সংরক্ষণ হচ্ছে...")
+                    : `${bi("Save Daily Expenses", "দৈনিক খরচ সংরক্ষণ করুন")} (${formatTaka(batchTotal)})`}
                 </span>
               </button>
             </div>
@@ -503,10 +544,10 @@ export default function DailyExpensesPage() {
       <section className="space-y-3" aria-labelledby="selected-date-records-heading">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="selected-date-records-heading" className="text-lg font-bold">
-            Recorded Expenses on {formatDateDisplay(selectedDate)}
+            {bi("Recorded Expenses on", "লিপিবদ্ধ খরচ —")} {formatDateDisplay(selectedDate)}
           </h2>
           <span className="text-sm font-semibold tabular-nums">
-            Daily Total:{" "}
+            {bi("Daily Total:", "দিনের মোট:")}{" "}
             <span style={{ color: "var(--accent-text)" }}>
               {formatTaka(data?.dayTotal ?? 0)}
             </span>
@@ -517,10 +558,10 @@ export default function DailyExpensesPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Member</th>
-                <th scope="col">Note</th>
-                <th scope="col" className="text-right">Amount Spent</th>
-                <th scope="col" className="text-right">Actions</th>
+                <th scope="col">{bi("Member", "সদস্য")}</th>
+                <th scope="col">{bi("Note", "নোট")}</th>
+                <th scope="col" className="text-right">{bi("Amount Spent", "খরচের পরিমাণ")}</th>
+                <th scope="col" className="text-right">{bi("Actions", "অ্যাকশন")}</th>
               </tr>
             </thead>
             <tbody>
@@ -528,8 +569,11 @@ export default function DailyExpensesPage() {
                 <tr>
                   <td colSpan={4} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
                     {loading
-                      ? "Loading entries..."
-                      : `No expenses recorded for ${formatDateDisplay(selectedDate)} yet.`}
+                      ? bi("Loading entries...", "তথ্য লোড হচ্ছে...")
+                      : bi(
+                          `No expenses recorded for ${formatDateDisplay(selectedDate)} yet.`,
+                          `${formatDateDisplay(selectedDate)} তারিখে এখনো কোনো খরচ লিপিবদ্ধ হয়নি।`
+                        )}
                   </td>
                 </tr>
               ) : (
@@ -539,7 +583,7 @@ export default function DailyExpensesPage() {
                       {entry.memberName}
                     </th>
                     <td style={{ color: "var(--text-secondary)" }}>
-                      {entry.note || "Daily spending"}
+                      {entry.note || bi("Daily spending", "দৈনিক খরচ")}
                     </td>
                     <td className="text-right font-bold tabular-nums">
                       {formatTaka(entry.amount)}
@@ -550,20 +594,20 @@ export default function DailyExpensesPage() {
                           type="button"
                           onClick={() => openEditModal(entry)}
                           className="btn btn-secondary btn-sm"
-                          aria-label={`Edit expense for ${entry.memberName}`}
+                          aria-label={bi(`Edit expense for ${entry.memberName}`, `${entry.memberName}-এর খরচ সম্পাদনা`)}
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Edit</span>
+                          <span>{bi("Edit", "সম্পাদনা")}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeletingEntry(entry)}
                           className="btn btn-ghost btn-sm"
                           style={{ color: "var(--danger)" }}
-                          aria-label={`Delete expense for ${entry.memberName}`}
+                          aria-label={bi(`Delete expense for ${entry.memberName}`, `${entry.memberName}-এর খরচ মুছুন`)}
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Delete</span>
+                          <span>{bi("Delete", "মুছুন")}</span>
                         </button>
                       </div>
                     </td>
@@ -574,7 +618,9 @@ export default function DailyExpensesPage() {
             {data && data.entries.length > 0 && (
               <tfoot>
                 <tr>
-                  <th scope="row" colSpan={2}>Total ({formatDateDisplay(selectedDate)})</th>
+                  <th scope="row" colSpan={2}>
+                    {bi("Total", "মোট")} ({formatDateDisplay(selectedDate)})
+                  </th>
                   <td className="text-right tabular-nums">{formatTaka(data.dayTotal)}</td>
                   <td />
                 </tr>
@@ -589,21 +635,24 @@ export default function DailyExpensesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 id="monthly-history-heading" className="text-lg font-bold">
-              Monthly Expense History — {data?.monthLabel ?? selectedMonth}
+              {bi("Monthly Expense History", "মাসিক খরচের ইতিহাস")} — {data?.monthLabel ?? selectedMonth}
             </h2>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Click any date row to view or edit its individual records.
+              {bi(
+                "Click any date row to view or edit its individual records.",
+                "যেকোনো তারিখে ক্লিক করে সেই দিনের বিস্তারিত খরচ দেখুন বা সম্পাদনা করুন।"
+              )}
             </p>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-sm font-bold tabular-nums">
-              Month Total:{" "}
+              {bi("Month Total:", "মাসের মোট:")}{" "}
               <span style={{ color: "var(--accent-text)" }}>
                 {formatTaka(data?.monthTotal ?? 0)}
               </span>
             </span>
             <label htmlFor="history-month-picker" className="sr-only">
-              Select history month
+              {bi("Select history month", "মাস নির্বাচন করুন")}
             </label>
             <input
               id="history-month-picker"
@@ -621,18 +670,21 @@ export default function DailyExpensesPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Member Breakdown</th>
-                <th scope="col" className="text-right">Entries</th>
-                <th scope="col" className="text-right">Daily Total</th>
-                <th scope="col" className="text-right">Open</th>
+                <th scope="col">{bi("Date", "তারিখ")}</th>
+                <th scope="col">{bi("Member Breakdown", "সদস্যভিত্তিক বিবরণ")}</th>
+                <th scope="col" className="text-right">{bi("Entries", "এন্ট্রি")}</th>
+                <th scope="col" className="text-right">{bi("Daily Total", "দিনের মোট")}</th>
+                <th scope="col" className="text-right">{bi("Open", "দেখুন")}</th>
               </tr>
             </thead>
             <tbody>
               {!data || data.monthlyHistory.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                    No daily expenses recorded for this month yet.
+                    {bi(
+                      "No daily expenses recorded for this month yet.",
+                      "এই মাসে এখনো কোনো দৈনিক খরচ লিপিবদ্ধ হয়নি।"
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -668,7 +720,7 @@ export default function DailyExpensesPage() {
                         onClick={() => handleDateChange(row.date)}
                         className="btn btn-secondary btn-sm"
                       >
-                        Select
+                        {bi("Select", "নির্বাচন")}
                       </button>
                     </td>
                   </tr>
@@ -683,8 +735,11 @@ export default function DailyExpensesPage() {
       <ModalDialog
         open={Boolean(dupConflict)}
         onClose={() => setDupConflict(null)}
-        title="Existing Entries Found for This Date"
-        description={`Some members already have expenses recorded on ${formatDateDisplay(selectedDate)}.`}
+        title={bi("Existing Entries Found for This Date", "এই তারিখে আগে থেকেই এন্ট্রি রয়েছে")}
+        description={bi(
+          `Some members already have expenses recorded on ${formatDateDisplay(selectedDate)}.`,
+          `${formatDateDisplay(selectedDate)} তারিখে কিছু সদস্যের খরচ ইতিমধ্যেই লিপিবদ্ধ আছে।`
+        )}
       >
         {dupConflict && (
           <div className="space-y-4">
@@ -696,9 +751,12 @@ export default function DailyExpensesPage() {
                 color: "var(--warning)",
               }}
             >
-              Existing records detected for:{" "}
-              <strong>{dupConflict.duplicateMembers.join(", ")}</strong>. Choose how you
-              want to proceed to avoid accidental duplicates:
+              {bi("Existing records detected for:", "আগে থেকে রেকর্ড আছে:")}{" "}
+              <strong>{dupConflict.duplicateMembers.join(", ")}</strong>.{" "}
+              {bi(
+                "Choose how you want to proceed to avoid accidental duplicates:",
+                "ডুপ্লিকেট এড়াতে আপনি কীভাবে সংরক্ষণ করতে চান তা নির্বাচন করুন:"
+              )}
             </div>
             <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-2">
               <button
@@ -706,7 +764,7 @@ export default function DailyExpensesPage() {
                 onClick={() => setDupConflict(null)}
                 className="btn btn-secondary"
               >
-                Cancel
+                {bi("Cancel", "বাতিল")}
               </button>
               <button
                 type="button"
@@ -714,7 +772,7 @@ export default function DailyExpensesPage() {
                 onClick={() => submitBatch(dupConflict.entries, "replace_date", true)}
                 className="btn btn-secondary"
               >
-                Replace Date Entries
+                {bi("Replace Date Entries", "আগের এন্ট্রি বদলান")}
               </button>
               <button
                 type="button"
@@ -723,7 +781,7 @@ export default function DailyExpensesPage() {
                 className="btn btn-primary"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Add as Additional Entry</span>
+                <span>{bi("Add as Additional Entry", "নতুন হিসেবে যোগ করুন")}</span>
               </button>
             </div>
           </div>
@@ -734,13 +792,17 @@ export default function DailyExpensesPage() {
       <ModalDialog
         open={Boolean(editingEntry)}
         onClose={() => setEditingEntry(null)}
-        title="Edit Daily Expense"
-        description={editingEntry ? `Member: ${editingEntry.memberName}` : undefined}
+        title={bi("Edit Daily Expense", "দৈনিক খরচ সম্পাদনা")}
+        description={
+          editingEntry
+            ? `${bi("Member:", "সদস্য:")} ${editingEntry.memberName}`
+            : undefined
+        }
       >
         <form onSubmit={handleEditSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="edit-expense-amount" className="block text-sm font-semibold">
-              Amount (৳) <span aria-hidden="true">*</span>
+              {bi("Amount (৳)", "পরিমাণ (৳)")} <span aria-hidden="true">*</span>
             </label>
             <input
               id="edit-expense-amount"
@@ -757,7 +819,7 @@ export default function DailyExpensesPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="edit-expense-date" className="block text-sm font-semibold">
-              Date <span aria-hidden="true">*</span>
+              {bi("Date", "তারিখ")} <span aria-hidden="true">*</span>
             </label>
             <input
               id="edit-expense-date"
@@ -771,7 +833,7 @@ export default function DailyExpensesPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="edit-expense-note" className="block text-sm font-semibold">
-              Note (optional)
+              {bi("Note (optional)", "নোট (ঐচ্ছিক)")}
             </label>
             <input
               id="edit-expense-note"
@@ -788,10 +850,10 @@ export default function DailyExpensesPage() {
               onClick={() => setEditingEntry(null)}
               className="btn btn-secondary"
             >
-              Cancel
+              {bi("Cancel", "বাতিল")}
             </button>
             <button type="submit" disabled={savingEdit} className="btn btn-primary">
-              {savingEdit ? "Saving..." : "Save Changes"}
+              {savingEdit ? bi("Saving...", "সংরক্ষণ হচ্ছে...") : bi("Save Changes", "পরিবর্তন সংরক্ষণ")}
             </button>
           </div>
         </form>
@@ -803,10 +865,13 @@ export default function DailyExpensesPage() {
         onClose={() => setDeletingEntry(null)}
         onConfirm={handleDeleteConfirm}
         loading={deleting}
-        title="Delete Daily Expense?"
+        title={bi("Delete Daily Expense?", "দৈনিক খরচ মুছে ফেলবেন?")}
         message={
           deletingEntry
-            ? `Are you sure you want to delete ${deletingEntry.memberName}'s expense of ${formatTaka(deletingEntry.amount)} on ${formatDateDisplay(deletingEntry.date)}? All balances will update automatically.`
+            ? bi(
+                `Are you sure you want to delete ${deletingEntry.memberName}'s expense of ${formatTaka(deletingEntry.amount)} on ${formatDateDisplay(deletingEntry.date)}? All balances will update automatically.`,
+                `${formatDateDisplay(deletingEntry.date)} তারিখে ${deletingEntry.memberName}-এর ${formatTaka(deletingEntry.amount)} খরচটি মুছে ফেলতে চান? সব ব্যালেন্স স্বয়ংক্রিয়ভাবে আপডেট হবে।`
+              )
             : ""
         }
       />

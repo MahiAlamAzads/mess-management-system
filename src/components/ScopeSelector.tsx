@@ -73,7 +73,7 @@ export function ScopeSelector({
 
       {value.mode === "period" && periods.length > 0 && (
         <select
-          aria-label="Select mess billing period"
+          aria-label={bi("Select mess billing period", "মেস পিরিয়ড নির্বাচন করুন")}
           value={value.periodId}
           onChange={(e) => onChange({ ...value, periodId: e.target.value })}
           className="!min-h-[38px] !py-1.5 text-sm"
@@ -81,7 +81,7 @@ export function ScopeSelector({
           {periods.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} ({p.startDate} → {p.endDate})
-              {p.isActive ? " · Active" : ""}
+              {p.isActive ? bi(" · Active", " · সক্রিয়") : ""}
             </option>
           ))}
         </select>
@@ -90,7 +90,7 @@ export function ScopeSelector({
       {value.mode === "month" && (
         <input
           type="month"
-          aria-label="Select calendar month"
+          aria-label={bi("Select calendar month", "মাস নির্বাচন করুন")}
           value={value.month}
           onChange={(e) => onChange({ ...value, month: e.target.value })}
           className="!min-h-[38px] !py-1.5 text-sm"

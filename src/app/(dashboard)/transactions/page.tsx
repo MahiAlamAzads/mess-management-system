@@ -16,6 +16,7 @@ import {
   formatDateTimeDisplay,
   formatTaka,
   getCurrentMonthISO,
+  getTransactionTypeLabel,
 } from "@/lib/money";
 
 interface TransactionRow {
@@ -44,7 +45,7 @@ interface TransactionsResponse {
 }
 
 export default function TransactionsPage() {
-  const { bi } = useLang();
+  const { lang, bi } = useLang();
   const [data, setData] = useState<TransactionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,7 +118,7 @@ export default function TransactionsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Matching Transactions
+            {bi("Matching Transactions", "মোট লেনদেন")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums">
             {data?.summary.count ?? 0}
@@ -125,7 +126,7 @@ export default function TransactionsPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Inflows (Deposits, Payments, Income)
+            {bi("Total Inflows (Deposits, Payments, Income)", "মোট জমা ও আয়")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums" style={{ color: "var(--accent-text)" }}>
             +{formatTaka(data?.summary.totalIn ?? 0)}
@@ -133,7 +134,7 @@ export default function TransactionsPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Outflows & Charges (Expenses, Fines)
+            {bi("Total Outflows & Charges (Expenses, Fines)", "মোট খরচ ও চার্জ")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums" style={{ color: "var(--danger)" }}>
             −{formatTaka(data?.summary.totalOut ?? 0)}
@@ -155,7 +156,7 @@ export default function TransactionsPage() {
 
             <div className="flex items-center gap-2">
               <label htmlFor="tx-exact-date" className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                Exact Date:
+                {bi("Exact Date:", "নির্দিষ্ট তারিখ:")}
               </label>
               <input
                 id="tx-exact-date"
@@ -172,7 +173,7 @@ export default function TransactionsPage() {
               className="btn btn-ghost btn-sm ml-auto"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              <span>Reset Filters</span>
+              <span>{bi("Reset Filters", "ফিল্টার রিসেট")}</span>
             </button>
           </div>
 
@@ -185,8 +186,11 @@ export default function TransactionsPage() {
               />
               <input
                 type="search"
-                aria-label="Search transactions"
-                placeholder="Search member or description..."
+                aria-label={bi("Search transactions", "লেনদেন খুঁজুন")}
+                placeholder={bi(
+                  "Search member or description...",
+                  "সদস্য বা বিবরণ খুঁজুন..."
+                )}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full !pl-9 !min-h-[42px] text-sm"
@@ -194,12 +198,12 @@ export default function TransactionsPage() {
             </div>
 
             <select
-              aria-label="Filter by member"
+              aria-label={bi("Filter by member", "সদস্য অনুযায়ী ফিল্টার")}
               value={memberId}
               onChange={(e) => setMemberId(e.target.value)}
               className="!min-h-[42px] text-sm"
             >
-              <option value="">All Members</option>
+              <option value="">{bi("All Members", "সব সদস্য")}</option>
               {data?.members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.fullName}
@@ -208,21 +212,21 @@ export default function TransactionsPage() {
             </select>
 
             <select
-              aria-label="Filter by transaction type"
+              aria-label={bi("Filter by transaction type", "লেনদেনের ধরন ফিল্টার")}
               value={txType}
               onChange={(e) => setTxType(e.target.value)}
               className="!min-h-[42px] text-sm"
             >
-              <option value="ALL">All Transaction Types</option>
-              <option value="EXPENSE">All Expenses (Daily + Shared)</option>
-              <option value="DAILY_EXPENSE">Daily Member Expenses</option>
-              <option value="SHARED_EXPENSE">Shared Mess Expenses</option>
-              <option value="DEPOSIT">Deposits (টাকা জমা)</option>
-              <option value="DEPOSIT_REFUND">Deposit Refunds (টাকা ফেরত)</option>
-              <option value="FINE_ALL">Fines & Fine Payments</option>
-              <option value="FINE">Fines Assigned (জরিমানা)</option>
-              <option value="FINE_PAYMENT">Fine Payments</option>
-              <option value="OTHER_INCOME">Other Income</option>
+              <option value="ALL">{bi("All Transaction Types", "সব ধরনের লেনদেন")}</option>
+              <option value="EXPENSE">{bi("All Expenses (Daily + Shared)", "সব খরচ (দৈনিক + শেয়ার্ড)")}</option>
+              <option value="DAILY_EXPENSE">{bi("Daily Member Expenses", "সদস্যদের দৈনিক খরচ")}</option>
+              <option value="SHARED_EXPENSE">{bi("Shared Mess Expenses", "শেয়ার্ড মেস খরচ")}</option>
+              <option value="DEPOSIT">{bi("Deposits (টাকা জমা)", "টাকা জমা")}</option>
+              <option value="DEPOSIT_REFUND">{bi("Deposit Refunds (টাকা ফেরত)", "টাকা ফেরত")}</option>
+              <option value="FINE_ALL">{bi("Fines & Fine Payments", "জরিমানা ও পরিশোধ")}</option>
+              <option value="FINE">{bi("Fines Assigned (জরিমানা)", "ধার্য জরিমানা")}</option>
+              <option value="FINE_PAYMENT">{bi("Fine Payments", "জরিমানা পরিশোধ")}</option>
+              <option value="OTHER_INCOME">{bi("Other Income", "অন্যান্য আয়")}</option>
             </select>
           </div>
         </div>
@@ -243,24 +247,26 @@ export default function TransactionsPage() {
       )}
 
       {/* Centralized Table */}
-      <div className="table-wrapper" role="region" aria-label="Centralized transaction ledger" tabIndex={0}>
+      <div className="table-wrapper" role="region" aria-label={bi("Centralized transaction ledger", "সমন্বিত লেনদেনের খাতা")} tabIndex={0}>
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Type</th>
-              <th scope="col">Member</th>
-              <th scope="col">Description</th>
-              <th scope="col">Category / Method</th>
-              <th scope="col" className="text-right">Amount</th>
-              <th scope="col">Created At</th>
+              <th scope="col">{bi("Date", "তারিখ")}</th>
+              <th scope="col">{bi("Type", "ধরন")}</th>
+              <th scope="col">{bi("Member", "সদস্য")}</th>
+              <th scope="col">{bi("Description", "বিবরণ")}</th>
+              <th scope="col">{bi("Category / Method", "ক্যাটাগরি / মাধ্যম")}</th>
+              <th scope="col" className="text-right">{bi("Amount", "পরিমাণ")}</th>
+              <th scope="col">{bi("Created At", "লিপিবদ্ধ সময়")}</th>
             </tr>
           </thead>
           <tbody>
             {!data || data.transactions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
-                  {loading ? "Loading transaction history..." : "No transactions match your filters."}
+                  {loading
+                    ? bi("Loading transaction history...", "লেনদেনের ইতিহাস লোড হচ্ছে...")
+                    : bi("No transactions match your filters.", "ফিল্টার অনুযায়ী কোনো লেনদেন পাওয়া যায়নি।")}
                 </td>
               </tr>
             ) : (
@@ -272,7 +278,7 @@ export default function TransactionsPage() {
                   <td>
                     <StatusBadge
                       variant={tx.direction === "IN" ? "in" : "out"}
-                      label={tx.typeLabel}
+                      label={getTransactionTypeLabel(tx.type, tx.typeLabel, lang)}
                     />
                   </td>
                   <th scope="row" className="font-semibold">

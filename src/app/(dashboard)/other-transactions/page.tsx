@@ -18,6 +18,7 @@ import {
   formatDateDisplay,
   formatTaka,
   getCurrentMonthISO,
+  getExpenseCategoryLabel,
   getTodayISO,
 } from "@/lib/money";
 
@@ -48,7 +49,7 @@ interface OtherTxResponse {
 }
 
 export default function OtherTransactionsPage() {
-  const { bi } = useLang();
+  const { lang, bi } = useLang();
   const [data, setData] = useState<OtherTxResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -159,7 +160,9 @@ export default function OtherTransactionsPage() {
       setModalOpen(false);
       setFeedback({
         type: "success",
-        text: editing ? "Record updated." : "Record added to mess ledger.",
+        text: editing
+          ? bi("Record updated.", "রেকর্ড আপডেট হয়েছে।")
+          : bi("Record added to mess ledger.", "মেস লেজারে রেকর্ড যোগ হয়েছে।"),
       });
       await loadData();
     } finally {
@@ -176,11 +179,17 @@ export default function OtherTransactionsPage() {
       });
       if (!res.ok) {
         const json = await res.json();
-        setFeedback({ type: "error", text: json.error || "Failed to delete record." });
+        setFeedback({
+          type: "error",
+          text: json.error || bi("Failed to delete record.", "রেকর্ড মুছে ফেলা যায়নি।"),
+        });
         return;
       }
       setDeletingItem(null);
-      setFeedback({ type: "success", text: "Record deleted." });
+      setFeedback({
+        type: "success",
+        text: bi("Record deleted.", "রেকর্ড মুছে ফেলা হয়েছে।"),
+      });
       await loadData();
     } finally {
       setDeleting(false);
@@ -228,7 +237,7 @@ export default function OtherTransactionsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Shared Expenses
+            {bi("Total Shared Expenses", "মোট শেয়ার্ড খরচ")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums" style={{ color: "var(--danger)" }}>
             {formatTaka(data?.summary.totalSharedExpenses ?? 0)}
@@ -236,7 +245,7 @@ export default function OtherTransactionsPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Other Income
+            {bi("Total Other Income", "মোট অন্যান্য আয়")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums" style={{ color: "var(--accent-text)" }}>
             {formatTaka(data?.summary.totalOtherIncome ?? 0)}
@@ -244,7 +253,7 @@ export default function OtherTransactionsPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Records Count
+            {bi("Records Count", "মোট এন্ট্রি")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums">
             {data?.summary.count ?? 0}
@@ -264,7 +273,9 @@ export default function OtherTransactionsPage() {
                 borderColor: "var(--border-default)",
               }}
             >
-              <span style={{ color: "var(--text-secondary)" }}>{c.label}:</span>
+              <span style={{ color: "var(--text-secondary)" }}>
+                {getExpenseCategoryLabel(c.category, lang)}:
+              </span>
               <strong className="tabular-nums">{formatTaka(c.amount)}</strong>
             </div>
           ))}
@@ -289,33 +300,36 @@ export default function OtherTransactionsPage() {
             />
             <input
               type="search"
-              aria-label="Search shared transactions"
-              placeholder="Search title, description, or payer..."
+              aria-label={bi("Search shared transactions", "শেয়ার্ড লেনদেন খুঁজুন")}
+              placeholder={bi(
+                "Search title, description, or payer...",
+                "শিরোনাম, বিবরণ বা পরিশোধকারী খুঁজুন..."
+              )}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full !pl-9 !min-h-[42px] text-sm"
             />
           </div>
           <select
-            aria-label="Filter by type"
+            aria-label={bi("Filter by type", "ধরন অনুযায়ী ফিল্টার")}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className="!min-h-[42px] text-sm"
           >
-            <option value="">All Types</option>
-            <option value="EXPENSE">Shared Expenses</option>
-            <option value="INCOME">Other Income</option>
+            <option value="">{bi("All Types", "সব ধরন")}</option>
+            <option value="EXPENSE">{bi("Shared Expenses", "শেয়ার্ড খরচ")}</option>
+            <option value="INCOME">{bi("Other Income", "অন্যান্য আয়")}</option>
           </select>
           <select
-            aria-label="Filter by category"
+            aria-label={bi("Filter by category", "ক্যাটাগরি অনুযায়ী ফিল্টার")}
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="!min-h-[42px] text-sm"
           >
-            <option value="">All Categories</option>
-            {Object.entries(EXPENSE_CATEGORY_LABELS).map(([k, lbl]) => (
+            <option value="">{bi("All Categories", "সব ক্যাটাগরি")}</option>
+            {Object.keys(EXPENSE_CATEGORY_LABELS).map((k) => (
               <option key={k} value={k}>
-                {lbl}
+                {getExpenseCategoryLabel(k, lang)}
               </option>
             ))}
           </select>
@@ -323,24 +337,26 @@ export default function OtherTransactionsPage() {
       </search>
 
       {/* Table */}
-      <div className="table-wrapper" role="region" aria-label="Shared expenses and other income" tabIndex={0}>
+      <div className="table-wrapper" role="region" aria-label={bi("Shared expenses and other income", "শেয়ার্ড খরচ ও অন্যান্য আয়")} tabIndex={0}>
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Type</th>
-              <th scope="col">Title & Description</th>
-              <th scope="col">Category</th>
-              <th scope="col">Paid By</th>
-              <th scope="col" className="text-right">Amount</th>
-              <th scope="col" className="text-right">Actions</th>
+              <th scope="col">{bi("Date", "তারিখ")}</th>
+              <th scope="col">{bi("Type", "ধরন")}</th>
+              <th scope="col">{bi("Title & Description", "শিরোনাম ও বিবরণ")}</th>
+              <th scope="col">{bi("Category", "ক্যাটাগরি")}</th>
+              <th scope="col">{bi("Paid By", "পরিশোধকারী")}</th>
+              <th scope="col" className="text-right">{bi("Amount", "পরিমাণ")}</th>
+              <th scope="col" className="text-right">{bi("Actions", "অ্যাকশন")}</th>
             </tr>
           </thead>
           <tbody>
             {!data || data.transactions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                  {loading ? "Loading records..." : "No shared expenses or income found."}
+                  {loading
+                    ? bi("Loading records...", "তথ্য লোড হচ্ছে...")
+                    : bi("No shared expenses or income found.", "কোনো শেয়ার্ড খরচ বা আয় পাওয়া যায়নি।")}
                 </td>
               </tr>
             ) : (
@@ -350,7 +366,11 @@ export default function OtherTransactionsPage() {
                   <td>
                     <StatusBadge
                       variant={item.type === "INCOME" ? "in" : "out"}
-                      label={item.type === "INCOME" ? "Income" : "Expense"}
+                      label={
+                        item.type === "INCOME"
+                          ? bi("Income", "আয়")
+                          : bi("Expense", "খরচ")
+                      }
                     />
                   </td>
                   <th scope="row">
@@ -369,11 +389,11 @@ export default function OtherTransactionsPage() {
                         borderColor: "var(--border-default)",
                       }}
                     >
-                      {item.categoryLabel}
+                      {getExpenseCategoryLabel(item.category, lang)}
                     </span>
                   </td>
                   <td style={{ color: "var(--text-secondary)" }}>
-                    {item.paidByMemberName ?? "Mess Fund"}
+                    {item.paidByMemberName ?? bi("Mess Fund", "মেস ফান্ড")}
                   </td>
                   <td
                     className="text-right font-bold tabular-nums whitespace-nowrap"
@@ -391,17 +411,17 @@ export default function OtherTransactionsPage() {
                         type="button"
                         onClick={() => openEdit(item)}
                         className="btn btn-secondary btn-sm"
-                        aria-label={`Edit ${item.title}`}
+                        aria-label={bi(`Edit ${item.title}`, `${item.title} সম্পাদনা`)}
                       >
                         <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Edit</span>
+                        <span>{bi("Edit", "সম্পাদনা")}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeletingItem(item)}
                         className="btn btn-ghost btn-sm"
                         style={{ color: "var(--danger)" }}
-                        aria-label={`Delete ${item.title}`}
+                        aria-label={bi(`Delete ${item.title}`, `${item.title} মুছুন`)}
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -420,17 +440,17 @@ export default function OtherTransactionsPage() {
         onClose={() => setModalOpen(false)}
         title={
           editing
-            ? "Edit Shared Transaction"
+            ? bi("Edit Shared Transaction", "শেয়ার্ড লেনদেন সম্পাদনা")
             : type === "INCOME"
-              ? "Add Other Income"
-              : "Add Shared Mess Expense"
+              ? bi("Add Other Income", "অন্যান্য আয় যোগ করুন")
+              : bi("Add Shared Mess Expense", "শেয়ার্ড মেস খরচ যোগ করুন")
         }
       >
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="oth-type" className="block text-sm font-semibold">
-                Type
+                {bi("Type", "ধরন")}
               </label>
               <select
                 id="oth-type"
@@ -438,14 +458,14 @@ export default function OtherTransactionsPage() {
                 onChange={(e) => setType(e.target.value as "EXPENSE" | "INCOME")}
                 className="w-full"
               >
-                <option value="EXPENSE">Shared Expense</option>
-                <option value="INCOME">Other Income</option>
+                <option value="EXPENSE">{bi("Shared Expense", "শেয়ার্ড খরচ")}</option>
+                <option value="INCOME">{bi("Other Income", "অন্যান্য আয়")}</option>
               </select>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="oth-category" className="block text-sm font-semibold">
-                Category
+                {bi("Category", "ক্যাটাগরি")}
               </label>
               <select
                 id="oth-category"
@@ -453,9 +473,9 @@ export default function OtherTransactionsPage() {
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full"
               >
-                {Object.entries(EXPENSE_CATEGORY_LABELS).map(([k, lbl]) => (
+                {Object.keys(EXPENSE_CATEGORY_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {lbl}
+                    {getExpenseCategoryLabel(k, lang)}
                   </option>
                 ))}
               </select>
@@ -464,7 +484,7 @@ export default function OtherTransactionsPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="oth-title" className="block text-sm font-semibold">
-              Title <span aria-hidden="true">*</span>
+              {bi("Title", "শিরোনাম")} <span aria-hidden="true">*</span>
             </label>
             <input
               id="oth-title"
@@ -473,7 +493,10 @@ export default function OtherTransactionsPage() {
               minLength={2}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., DESCO Electricity Bill, Kitchen Gas"
+              placeholder={bi(
+                "e.g., DESCO Electricity Bill, Kitchen Gas",
+                "যেমন: বিদ্যুৎ বিল, গ্যাস সিলিন্ডার, বাজার"
+              )}
               className="w-full"
             />
           </div>
@@ -481,7 +504,7 @@ export default function OtherTransactionsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="oth-amount" className="block text-sm font-semibold">
-                Amount (৳) <span aria-hidden="true">*</span>
+                {bi("Amount (৳)", "পরিমাণ (৳)")} <span aria-hidden="true">*</span>
               </label>
               <input
                 id="oth-amount"
@@ -498,7 +521,7 @@ export default function OtherTransactionsPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="oth-date" className="block text-sm font-semibold">
-                Date <span aria-hidden="true">*</span>
+                {bi("Date", "তারিখ")} <span aria-hidden="true">*</span>
               </label>
               <input
                 id="oth-date"
@@ -513,7 +536,7 @@ export default function OtherTransactionsPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="oth-paidby" className="block text-sm font-semibold">
-              Paid By (optional)
+              {bi("Paid By (optional)", "পরিশোধকারী (ঐচ্ছিক)")}
             </label>
             <select
               id="oth-paidby"
@@ -521,7 +544,9 @@ export default function OtherTransactionsPage() {
               onChange={(e) => setPaidByMemberId(e.target.value)}
               className="w-full"
             >
-              <option value="">Mess Fund (No specific member)</option>
+              <option value="">
+                {bi("Mess Fund (No specific member)", "মেস ফান্ড (কোনো নির্দিষ্ট সদস্য নয়)")}
+              </option>
               {data?.members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.fullName}
@@ -532,14 +557,17 @@ export default function OtherTransactionsPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="oth-desc" className="block text-sm font-semibold">
-              Description (optional)
+              {bi("Description (optional)", "বিবরণ (ঐচ্ছিক)")}
             </label>
             <textarea
               id="oth-desc"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Bill details, meter number, receipt note..."
+              placeholder={bi(
+                "Bill details, meter number, receipt note...",
+                "বিলের বিস্তারিত, মিটার নম্বর বা রসিদ নোট..."
+              )}
               className="w-full"
             />
           </div>
@@ -550,10 +578,14 @@ export default function OtherTransactionsPage() {
               onClick={() => setModalOpen(false)}
               className="btn btn-secondary"
             >
-              Cancel
+              {bi("Cancel", "বাতিল")}
             </button>
             <button type="submit" disabled={saving} className="btn btn-primary">
-              {saving ? "Saving..." : editing ? "Save Changes" : "Save Record"}
+              {saving
+                ? bi("Saving...", "সংরক্ষণ হচ্ছে...")
+                : editing
+                  ? bi("Save Changes", "পরিবর্তন সংরক্ষণ")
+                  : bi("Save Record", "সংরক্ষণ করুন")}
             </button>
           </div>
         </form>
@@ -564,10 +596,13 @@ export default function OtherTransactionsPage() {
         onClose={() => setDeletingItem(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Delete Transaction?"
+        title={bi("Delete Transaction?", "লেনদেনটি মুছে ফেলবেন?")}
         message={
           deletingItem
-            ? `Delete "${deletingItem.title}" (${formatTaka(deletingItem.amount)}) from ${formatDateDisplay(deletingItem.date)}?`
+            ? bi(
+                `Delete "${deletingItem.title}" (${formatTaka(deletingItem.amount)}) from ${formatDateDisplay(deletingItem.date)}?`,
+                `${formatDateDisplay(deletingItem.date)} তারিখের "${deletingItem.title}" (${formatTaka(deletingItem.amount)}) মুছে ফেলতে চান?`
+              )
             : ""
         }
       />

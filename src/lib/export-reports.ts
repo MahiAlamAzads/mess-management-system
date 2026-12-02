@@ -117,6 +117,7 @@ interface BanglaPdfTableConfig {
   columns: PdfColumn[];
   rows: PdfCell[][];
   footerRow?: PdfCell[];
+  lang?: "en" | "bn";
 }
 
 function slugify(text: string): string {
@@ -266,6 +267,7 @@ async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void>
     }
   };
 
+  const isBn = config.lang === "bn";
   const generatedAt = new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
@@ -305,7 +307,11 @@ async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void>
       ctx.textAlign = "right";
       ctx.fillStyle = "#64748b";
       ctx.font = `400 8.5px ${fontFamily}`;
-      ctx.fillText(`Generated: ${generatedAt}`, PAGE_W - MARGIN_X, y + 4);
+      ctx.fillText(
+        `${isBn ? "তৈরি:" : "Generated:"} ${generatedAt}`,
+        PAGE_W - MARGIN_X,
+        y + 4
+      );
       ctx.textAlign = "left";
 
       // Divider
@@ -354,7 +360,11 @@ async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void>
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.font = `600 9.5px ${fontFamily}`;
-      ctx.fillText(`${config.title} (continued)`, MARGIN_X, y);
+      ctx.fillText(
+        `${config.title} (${isBn ? "চলমান" : "continued"})`,
+        MARGIN_X,
+        y
+      );
       y += 22;
     }
 
@@ -378,7 +388,11 @@ async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void>
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `400 10px ${fontFamily}`;
-      ctx.fillText("No records to display.", MARGIN_X + CONTENT_W / 2, y + 24);
+      ctx.fillText(
+        isBn ? "প্রদর্শনের জন্য কোনো রেকর্ড নেই।" : "No records to display.",
+        MARGIN_X + CONTENT_W / 2,
+        y + 24
+      );
       y += 48;
     } else {
       for (let r = 0; r < slice.length; r++) {
@@ -418,9 +432,17 @@ async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void>
     ctx.font = `400 8px ${fontFamily}`;
     ctx.textBaseline = "bottom";
     ctx.textAlign = "left";
-    ctx.fillText("MessKhata · Mess Management System", MARGIN_X, PAGE_H - 12);
+    ctx.fillText(
+      isBn ? "মেসখাতা · মেস ম্যানেজমেন্ট সিস্টেম" : "MessKhata · Mess Management System",
+      MARGIN_X,
+      PAGE_H - 12
+    );
     ctx.textAlign = "right";
-    ctx.fillText(`Page ${pIdx + 1} of ${pages.length}`, PAGE_W - MARGIN_X, PAGE_H - 12);
+    ctx.fillText(
+      isBn ? `পৃষ্ঠা ${pIdx + 1} / ${pages.length}` : `Page ${pIdx + 1} of ${pages.length}`,
+      PAGE_W - MARGIN_X,
+      PAGE_H - 12
+    );
 
     if (pIdx > 0) doc.addPage();
     doc.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, PAGE_W, PAGE_H);
@@ -447,6 +469,7 @@ export async function exportMembersToPDF(
   }
 
   await renderBanglaTablePDF({
+    lang: meta.lang,
     filename: `mess-members-${slugify(meta.scopeLabel)}.pdf`,
     title: isBn
       ? "মেসখাতা — সদস্য আর্থিক লেজার"
@@ -692,6 +715,7 @@ export async function exportReportToPDF(
   }
 
   await renderBanglaTablePDF({
+    lang,
     filename: `mess-report-${slugify(report.scope.label)}.pdf`,
     title: isBn
       ? "মেসখাতা — মাসিক আর্থিক রিপোর্ট"
@@ -782,58 +806,100 @@ export async function exportReportToPDF(
   });
 }
 
-export function exportReportToExcel(report: ReportPayload) {
+export function exportReportToExcel(
+  report: ReportPayload,
+  lang: "en" | "bn" = "en"
+) {
+  const isBn = lang === "bn";
   const wb = XLSX.utils.book_new();
 
   // Sheet 1: Summary
-  const summaryRows = [
-    ["MessKhata Monthly Financial Report"],
-    ["Period", report.scope.label],
-    [
-      "Date Range",
-      report.scope.startISO && report.scope.endISO
-        ? `${report.scope.startISO} to ${report.scope.endISO}`
-        : "All Time",
-    ],
-    [],
-    ["Metric", "Value (BDT)"],
-    ["Active Members", report.summary.activeMembers],
-    ["Total Members", report.summary.totalMembers],
-    ["Net Member Deposits", report.summary.totalDeposited],
-    ["Total Deposit Refunds", report.summary.totalRefunded ?? 0],
-    ["Total Daily Member Spending", report.summary.totalDailyExpenses],
-    ["Total Shared Mess Expenses", report.summary.totalSharedExpenses],
-    ["Unpaid Fines Added to Expenses", report.summary.totalUnpaidFines ?? 0],
-    ["Total Combined Expenses", report.summary.totalExpenses],
-    ["Total Other Income", report.summary.totalOtherIncome],
-    ["Total Fines Assigned", report.summary.totalFinesAssigned],
-    ["Total Fines Collected", report.summary.totalFinesCollected],
-    ["Remaining Mess Fund", report.summary.totalMoneyRemaining],
-  ];
+  const dateRange =
+    report.scope.startISO && report.scope.endISO
+      ? `${report.scope.startISO} – ${report.scope.endISO}`
+      : isBn
+        ? "সব সময়"
+        : "All Time";
+
+  const summaryRows = isBn
+    ? [
+        ["মেসখাতা — মাসিক আর্থিক রিপোর্ট"],
+        ["সময়কাল", report.scope.label],
+        ["তারিখের ব্যাপ্তি", dateRange],
+        [],
+        ["বিবরণ", "পরিমাণ (৳)"],
+        ["সক্রিয় সদস্য", report.summary.activeMembers],
+        ["মোট সদস্য", report.summary.totalMembers],
+        ["নিট টাকা জমা", report.summary.totalDeposited],
+        ["মোট টাকা ফেরত", report.summary.totalRefunded ?? 0],
+        ["মোট দৈনিক খরচ", report.summary.totalDailyExpenses],
+        ["মোট শেয়ার্ড খরচ", report.summary.totalSharedExpenses],
+        ["খরচে যুক্ত বাকি জরিমানা", report.summary.totalUnpaidFines ?? 0],
+        ["সর্বমোট খরচ", report.summary.totalExpenses],
+        ["অন্যান্য আয়", report.summary.totalOtherIncome],
+        ["মোট ধার্য জরিমানা", report.summary.totalFinesAssigned],
+        ["মোট আদায় জরিমানা", report.summary.totalFinesCollected],
+        ["মেস ফান্ডে অবশিষ্ট", report.summary.totalMoneyRemaining],
+      ]
+    : [
+        ["MessKhata Monthly Financial Report"],
+        ["Period", report.scope.label],
+        ["Date Range", dateRange],
+        [],
+        ["Metric", "Value (BDT)"],
+        ["Active Members", report.summary.activeMembers],
+        ["Total Members", report.summary.totalMembers],
+        ["Net Member Deposits", report.summary.totalDeposited],
+        ["Total Deposit Refunds", report.summary.totalRefunded ?? 0],
+        ["Total Daily Member Spending", report.summary.totalDailyExpenses],
+        ["Total Shared Mess Expenses", report.summary.totalSharedExpenses],
+        ["Unpaid Fines Added to Expenses", report.summary.totalUnpaidFines ?? 0],
+        ["Total Combined Expenses", report.summary.totalExpenses],
+        ["Total Other Income", report.summary.totalOtherIncome],
+        ["Total Fines Assigned", report.summary.totalFinesAssigned],
+        ["Total Fines Collected", report.summary.totalFinesCollected],
+        ["Remaining Mess Fund", report.summary.totalMoneyRemaining],
+      ];
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
   wsSummary["!cols"] = [{ wch: 30 }, { wch: 24 }];
-  XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
+  XLSX.utils.book_append_sheet(wb, wsSummary, isBn ? "সারসংক্ষেপ" : "Summary");
 
   // Sheet 2: Member Breakdown
   const wsMembers = XLSX.utils.json_to_sheet(
-    report.memberBreakdown.map((m, idx) => ({
-      "#": idx + 1,
-      "Member (সদস্য)": m.fullName,
-      Status: m.status,
-      "Prev. Month Carry (৳)": m.previousMonthCarry ?? 0,
-      "Opening Balance (৳)": m.openingBalance,
-      "Deposited (৳)": m.totalDeposited,
-      "Daily Spent (৳)": m.totalDailySpent,
-      "Unpaid Fine in Expense (৳)": m.unpaidFinesInScope ?? 0,
-      "Total Expense (৳)": m.totalExpense ?? m.totalDailySpent,
-      "Fines Assigned (৳)": m.totalFines,
-      "Fines Paid (৳)": m.totalFinesPaid,
-      "Outstanding Fines (৳)": m.outstandingFines,
-      "Available Balance (৳)": m.availableBalance,
-    }))
+    report.memberBreakdown.map((m, idx) =>
+      isBn
+        ? {
+            "ক্রমিক": idx + 1,
+            "সদস্য": m.fullName,
+            "অবস্থা": m.status === "ACTIVE" ? "সক্রিয়" : "নিষ্ক্রিয়",
+            "আগের জের (৳)": m.previousMonthCarry ?? 0,
+            "প্রারম্ভিক (৳)": m.openingBalance,
+            "মোট জমা (৳)": m.totalDeposited,
+            "দৈনিক খরচ (৳)": m.totalDailySpent,
+            "অপরিশোধিত জরিমানা (৳)": m.unpaidFinesInScope ?? 0,
+            "মোট খরচ (৳)": m.totalExpense ?? m.totalDailySpent,
+            "ধার্য জরিমানা (৳)": m.totalFines,
+            "জরিমানা পরিশোধ (৳)": m.totalFinesPaid,
+            "বর্তমান ব্যালেন্স (৳)": m.availableBalance,
+          }
+        : {
+            "#": idx + 1,
+            "Member (সদস্য)": m.fullName,
+            Status: m.status,
+            "Prev. Month Carry (৳)": m.previousMonthCarry ?? 0,
+            "Opening Balance (৳)": m.openingBalance,
+            "Deposited (৳)": m.totalDeposited,
+            "Daily Spent (৳)": m.totalDailySpent,
+            "Unpaid Fine in Expense (৳)": m.unpaidFinesInScope ?? 0,
+            "Total Expense (৳)": m.totalExpense ?? m.totalDailySpent,
+            "Fines Assigned (৳)": m.totalFines,
+            "Fines Paid (৳)": m.totalFinesPaid,
+            "Available Balance (৳)": m.availableBalance,
+          }
+    )
   );
   wsMembers["!cols"] = [
-    { wch: 5 },
+    { wch: 6 },
     { wch: 24 },
     { wch: 10 },
     { wch: 18 },
@@ -843,64 +909,108 @@ export function exportReportToExcel(report: ReportPayload) {
     { wch: 22 },
     { wch: 16 },
     { wch: 16 },
-    { wch: 15 },
-    { wch: 18 },
+    { wch: 16 },
     { wch: 18 },
   ];
-  XLSX.utils.book_append_sheet(wb, wsMembers, "Member Ledger");
+  XLSX.utils.book_append_sheet(wb, wsMembers, isBn ? "সদস্য লেজার" : "Member Ledger");
 
   // Sheet 3: Daily Expenses
   const wsDaily = XLSX.utils.json_to_sheet(
-    report.details.dailyExpenses.map((e) => ({
-      Date: e.date,
-      "Member (সদস্য)": e.memberName,
-      "Amount (৳)": e.amount,
-      Note: e.note,
-    }))
+    report.details.dailyExpenses.map((e) =>
+      isBn
+        ? {
+            "তারিখ": e.date,
+            "সদস্য": e.memberName,
+            "পরিমাণ (৳)": e.amount,
+            "নোট": e.note,
+          }
+        : {
+            Date: e.date,
+            "Member (সদস্য)": e.memberName,
+            "Amount (৳)": e.amount,
+            Note: e.note,
+          }
+    )
   );
-  XLSX.utils.book_append_sheet(wb, wsDaily, "Daily Expenses");
+  XLSX.utils.book_append_sheet(wb, wsDaily, isBn ? "দৈনিক খরচ" : "Daily Expenses");
 
   // Sheet 4: Deposits & Refunds
   const wsDeposits = XLSX.utils.json_to_sheet(
-    report.details.deposits.map((d) => ({
-      Date: d.date,
-      "Member (সদস্য)": d.memberName,
-      Type: d.type === "REFUND" ? "Refund (ফেরত)" : "Deposit (জমা)",
-      "Amount (৳)": d.amount,
-      Method: d.paymentMethod,
-      Reference: d.reference,
-      Description: d.description,
-    }))
+    report.details.deposits.map((d) =>
+      isBn
+        ? {
+            "তারিখ": d.date,
+            "সদস্য": d.memberName,
+            "ধরন": d.type === "REFUND" ? "টাকা ফেরত" : "টাকা জমা",
+            "পরিমাণ (৳)": d.amount,
+            "মাধ্যম": d.paymentMethod,
+            "রেফারেন্স": d.reference,
+            "বিবরণ": d.description,
+          }
+        : {
+            Date: d.date,
+            "Member (সদস্য)": d.memberName,
+            Type: d.type === "REFUND" ? "Refund (ফেরত)" : "Deposit (জমা)",
+            "Amount (৳)": d.amount,
+            Method: d.paymentMethod,
+            Reference: d.reference,
+            Description: d.description,
+          }
+    )
   );
-  XLSX.utils.book_append_sheet(wb, wsDeposits, "Deposits & Refunds");
+  XLSX.utils.book_append_sheet(wb, wsDeposits, isBn ? "জমা ও ফেরত" : "Deposits & Refunds");
 
   // Sheet 5: Fines
   const wsFines = XLSX.utils.json_to_sheet(
-    report.details.fines.map((f) => ({
-      Date: f.date,
-      "Member (সদস্য)": f.memberName,
-      Reason: f.reason,
-      "Fine Amount (৳)": f.amount,
-      "Paid (৳)": f.paidAmount,
-      "Remaining (৳)": f.remainingAmount,
-      Status: f.status,
-    }))
+    report.details.fines.map((f) =>
+      isBn
+        ? {
+            "তারিখ": f.date,
+            "সদস্য": f.memberName,
+            "কারণ": f.reason,
+            "জরিমানা (৳)": f.amount,
+            "পরিশোধ (৳)": f.paidAmount,
+            "বাকি (৳)": f.remainingAmount,
+            "অবস্থা": f.status === "PAID" ? "পরিশোধিত" : f.status === "PARTIAL" ? "আংশিক" : "বাকি",
+          }
+        : {
+            Date: f.date,
+            "Member (সদস্য)": f.memberName,
+            Reason: f.reason,
+            "Fine Amount (৳)": f.amount,
+            "Paid (৳)": f.paidAmount,
+            "Remaining (৳)": f.remainingAmount,
+            Status: f.status,
+          }
+    )
   );
-  XLSX.utils.book_append_sheet(wb, wsFines, "Fines");
+  XLSX.utils.book_append_sheet(wb, wsFines, isBn ? "জরিমানা" : "Fines");
 
   // Sheet 6: Shared Expenses & Other Income
   const wsOther = XLSX.utils.json_to_sheet(
-    report.details.otherTransactions.map((t) => ({
-      Date: t.date,
-      Type: t.type,
-      Title: t.title,
-      Category: t.category,
-      "Amount (৳)": t.amount,
-      "Paid By": t.paidBy,
-      Description: t.description,
-    }))
+    report.details.otherTransactions.map((t) =>
+      isBn
+        ? {
+            "তারিখ": t.date,
+            "ধরন": t.type === "INCOME" ? "আয়" : "খরচ",
+            "শিরোনাম": t.title,
+            "ক্যাটাগরি": t.category,
+            "পরিমাণ (৳)": t.amount,
+            "পরিশোধকারী": t.paidBy,
+            "বিবরণ": t.description,
+          }
+        : {
+            Date: t.date,
+            Type: t.type,
+            Title: t.title,
+            Category: t.category,
+            "Amount (৳)": t.amount,
+            "Paid By": t.paidBy,
+            Description: t.description,
+          }
+    )
   );
-  XLSX.utils.book_append_sheet(wb, wsOther, "Shared & Other");
+  XLSX.utils.book_append_sheet(wb, wsOther, isBn ? "শেয়ার্ড ও অন্যান্য" : "Shared & Other");
 
   XLSX.writeFile(wb, `mess-report-${slugify(report.scope.label)}.xlsx`);
 }

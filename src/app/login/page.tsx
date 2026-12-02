@@ -30,13 +30,24 @@ function LoginForm() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Sign in failed. Please verify your credentials.");
+        setError(
+          data.error ||
+            bi(
+              "Sign in failed. Please verify your credentials.",
+              "লগইন ব্যর্থ হয়েছে। ইমেইল ও পাসওয়ার্ড যাচাই করুন।"
+            )
+        );
         return;
       }
       router.push(nextPath.startsWith("/") ? nextPath : "/");
       router.refresh();
     } catch {
-      setError("Network error. Please check your connection and try again.");
+      setError(
+        bi(
+          "Network error. Please check your connection and try again.",
+          "নেটওয়ার্ক সমস্যা হয়েছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -106,7 +117,7 @@ function LoginForm() {
                   spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter admin email"
+                  placeholder={bi("Enter admin email", "অ্যাডমিন ইমেইল লিখুন")}
                   className="w-full !pl-10"
                 />
               </div>
@@ -130,14 +141,18 @@ function LoginForm() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder={bi("Enter your password", "পাসওয়ার্ড লিখুন")}
                   className="w-full !pl-10 !pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-pressed={showPassword}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={
+                    showPassword
+                      ? bi("Hide password", "পাসওয়ার্ড লুকান")
+                      : bi("Show password", "পাসওয়ার্ড দেখুন")
+                  }
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg"
                   style={{ color: "var(--text-secondary)" }}
                 >
@@ -168,7 +183,10 @@ function LoginForm() {
               color: "var(--text-secondary)",
             }}
           >
-            Sign in with your administrator email and password. You can update your password anytime from Settings.
+            {bi(
+              "Sign in with your administrator email and password. You can update your password anytime from Settings.",
+              "আপনার অ্যাডমিন ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন। যেকোনো সময় সেটিংস থেকে পাসওয়ার্ড পরিবর্তন করা যাবে।"
+            )}
           </div>
         </div>
       </main>
@@ -177,7 +195,10 @@ function LoginForm() {
         className="text-center text-xs py-2"
         style={{ color: "var(--text-muted)" }}
       >
-        MessKhata · Bangladeshi Taka (৳) Shared Living Ledger
+        {bi(
+          "MessKhata · Bangladeshi Taka (৳) Shared Living Ledger",
+          "মেসখাতা · বাংলাদেশি টাকা (৳) মেস হিসাব ব্যবস্থাপনা"
+        )}
       </footer>
     </div>
   );

@@ -100,7 +100,7 @@ export function AppShell({
   return (
     <div className="min-h-dvh flex flex-col lg:flex-row">
       <a href="#main-content" className="skip-link">
-        Skip to main content
+        {bi("Skip to main content", "মূল অংশে যান")}
       </a>
 
       {/* Desktop Sidebar */}
@@ -193,7 +193,7 @@ export function AppShell({
             >
               ৳
             </span>
-            <span className="font-extrabold text-base truncate">MessKhata</span>
+            <span className="font-extrabold text-base truncate">{bi("MessKhata", "মেসখাতা")}</span>
           </Link>
         </div>
 
@@ -242,7 +242,7 @@ export function AppShell({
                   ৳
                 </span>
                 <div>
-                  <div className="font-extrabold text-sm">MessKhata</div>
+                  <div className="font-extrabold text-sm">{bi("MessKhata", "মেসখাতা")}</div>
                   <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
                     {user.name}
                   </div>
@@ -271,7 +271,7 @@ export function AppShell({
                 className="btn btn-secondary w-full"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span>Sign out</span>
+                <span>{bi("Sign out", "সাইন আউট")}</span>
               </button>
             </div>
           </aside>

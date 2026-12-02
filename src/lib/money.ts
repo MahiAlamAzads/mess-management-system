@@ -151,6 +151,25 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   OTHER: "Other",
 };
 
+export const PAYMENT_METHOD_LABELS_BN: Record<string, string> = {
+  CASH: "ক্যাশ",
+  BKASH: "বিকাশ",
+  NAGAD: "নগদ",
+  ROCKET: "রকেট",
+  BANK: "ব্যাংক ট্রান্সফার",
+  OTHER: "অন্যান্য",
+};
+
+export function getPaymentMethodLabel(
+  method: string,
+  lang: "en" | "bn" = "en"
+): string {
+  if (lang === "bn") {
+    return PAYMENT_METHOD_LABELS_BN[method] ?? PAYMENT_METHOD_LABELS[method] ?? method;
+  }
+  return PAYMENT_METHOD_LABELS[method] ?? method;
+}
+
 export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   GROCERY: "Grocery Shopping",
   ELECTRICITY: "Electricity Bill",
@@ -163,3 +182,51 @@ export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   OTHER_INCOME: "Other Income",
   MISCELLANEOUS: "Miscellaneous",
 };
+
+export const EXPENSE_CATEGORY_LABELS_BN: Record<string, string> = {
+  GROCERY: "বাজার খরচ",
+  ELECTRICITY: "বিদ্যুৎ বিল",
+  GAS: "গ্যাস বিল",
+  INTERNET: "ইন্টারনেট বিল",
+  WATER: "পানি বিল",
+  CLEANING: "পরিচ্ছন্নতা খরচ",
+  MAINTENANCE: "রক্ষণাবেক্ষণ",
+  RENT: "বাসা / মেস ভাড়া",
+  OTHER_INCOME: "অন্যান্য আয়",
+  MISCELLANEOUS: "বিবিধ",
+};
+
+export function getExpenseCategoryLabel(
+  category: string,
+  lang: "en" | "bn" = "en"
+): string {
+  if (lang === "bn") {
+    return (
+      EXPENSE_CATEGORY_LABELS_BN[category] ??
+      EXPENSE_CATEGORY_LABELS[category] ??
+      category
+    );
+  }
+  return EXPENSE_CATEGORY_LABELS[category] ?? category;
+}
+
+export const TRANSACTION_TYPE_LABELS_BN: Record<string, string> = {
+  DEPOSIT: "টাকা জমা",
+  DEPOSIT_REFUND: "টাকা ফেরত",
+  DAILY_EXPENSE: "দৈনিক খরচ",
+  FINE: "জরিমানা",
+  FINE_PAYMENT: "জরিমানা পরিশোধ",
+  SHARED_EXPENSE: "শেয়ার্ড খরচ",
+  OTHER_INCOME: "অন্যান্য আয়",
+};
+
+export function getTransactionTypeLabel(
+  type: string,
+  fallbackEn: string,
+  lang: "en" | "bn" = "en"
+): string {
+  if (lang === "bn") {
+    return TRANSACTION_TYPE_LABELS_BN[type] ?? fallbackEn;
+  }
+  return fallbackEn;
+}

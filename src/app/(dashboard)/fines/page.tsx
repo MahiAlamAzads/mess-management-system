@@ -25,6 +25,7 @@ import {
   formatDateDisplay,
   formatTaka,
   getCurrentMonthISO,
+  getPaymentMethodLabel,
   getTodayISO,
 } from "@/lib/money";
 
@@ -63,7 +64,7 @@ interface FinesResponse {
 }
 
 export default function FinesPage() {
-  const { bi } = useLang();
+  const { lang, bi } = useLang();
   const [data, setData] = useState<FinesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -172,7 +173,9 @@ export default function FinesPage() {
       setFineModalOpen(false);
       setFeedback({
         type: "success",
-        text: editingFine ? "Fine updated." : "Fine assigned successfully.",
+        text: editingFine
+          ? bi("Fine updated.", "জরিমানা আপডেট হয়েছে।")
+          : bi("Fine assigned successfully.", "জরিমানা সফলভাবে যোগ হয়েছে।"),
       });
       await loadFines();
     } finally {
@@ -198,13 +201,19 @@ export default function FinesPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "error", text: json.error || "Failed to record payment." });
+        setFeedback({
+          type: "error",
+          text: json.error || bi("Failed to record payment.", "জরিমানা পরিশোধ সংরক্ষণ করা যায়নি।"),
+        });
         return;
       }
       setPayingFine(null);
       setFeedback({
         type: "success",
-        text: `Recorded fine payment of ${formatTaka(Number(payAmount))} for ${payingFine.memberName}.`,
+        text: bi(
+          `Recorded fine payment of ${formatTaka(Number(payAmount))} for ${payingFine.memberName}.`,
+          `${payingFine.memberName}-এর ${formatTaka(Number(payAmount))} জরিমানা পরিশোধ লিপিবদ্ধ হয়েছে।`
+        ),
       });
       await loadFines();
     } finally {
@@ -218,10 +227,16 @@ export default function FinesPage() {
     });
     if (!res.ok) {
       const json = await res.json();
-      setFeedback({ type: "error", text: json.error || "Failed to delete payment." });
+      setFeedback({
+        type: "error",
+        text: json.error || bi("Failed to delete payment.", "পরিশোধ মুছে ফেলা যায়নি।"),
+      });
       return;
     }
-    setFeedback({ type: "success", text: "Fine payment removed and status updated." });
+    setFeedback({
+      type: "success",
+      text: bi("Fine payment removed and status updated.", "জরিমানা পরিশোধ বাতিল ও অবস্থা আপডেট হয়েছে।"),
+    });
     await loadFines();
   };
 
@@ -234,11 +249,17 @@ export default function FinesPage() {
       });
       if (!res.ok) {
         const json = await res.json();
-        setFeedback({ type: "error", text: json.error || "Failed to delete fine." });
+        setFeedback({
+          type: "error",
+          text: json.error || bi("Failed to delete fine.", "জরিমানা মুছে ফেলা যায়নি।"),
+        });
         return;
       }
       setDeletingFine(null);
-      setFeedback({ type: "success", text: "Fine deleted." });
+      setFeedback({
+        type: "success",
+        text: bi("Fine deleted.", "জরিমানা মুছে ফেলা হয়েছে।"),
+      });
       await loadFines();
     } finally {
       setDeleting(false);
@@ -272,7 +293,7 @@ export default function FinesPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Fines Assigned
+            {bi("Total Fines Assigned", "মোট ধার্য জরিমানা")}
           </div>
           <div className="text-2xl font-extrabold mt-1 tabular-nums">
             {formatTaka(data?.summary.totalAssigned ?? 0)}
@@ -280,7 +301,7 @@ export default function FinesPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Total Fines Collected
+            {bi("Total Fines Collected", "মোট আদায় জরিমানা")}
           </div>
           <div
             className="text-2xl font-extrabold mt-1 tabular-nums"
@@ -291,7 +312,7 @@ export default function FinesPage() {
         </div>
         <div className="card p-4">
           <div className="text-xs font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-            Outstanding Unpaid Fines
+            {bi("Outstanding Unpaid Fines", "অপরিশোধিত বাকি জরিমানা")}
           </div>
           <div
             className="text-2xl font-extrabold mt-1 tabular-nums"
@@ -317,12 +338,12 @@ export default function FinesPage() {
           />
         )}
         <select
-          aria-label="Filter fines by member"
+          aria-label={bi("Filter fines by member", "সদস্য অনুযায়ী জরিমানা ফিল্টার")}
           value={memberFilter}
           onChange={(e) => setMemberFilter(e.target.value)}
           className="!min-h-[42px] text-sm"
         >
-          <option value="">All Members</option>
+          <option value="">{bi("All Members", "সব সদস্য")}</option>
           {data?.members.map((m) => (
             <option key={m.id} value={m.id}>
               {m.fullName}
@@ -330,38 +351,40 @@ export default function FinesPage() {
           ))}
         </select>
         <select
-          aria-label="Filter fines by status"
+          aria-label={bi("Filter fines by status", "অবস্থা অনুযায়ী জরিমানা ফিল্টার")}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="!min-h-[42px] text-sm"
         >
-          <option value="">All Statuses</option>
-          <option value="UNPAID">Unpaid</option>
-          <option value="PARTIAL">Partially Paid</option>
-          <option value="PAID">Paid</option>
+          <option value="">{bi("All Statuses", "সব অবস্থা")}</option>
+          <option value="UNPAID">{bi("Unpaid", "বাকি")}</option>
+          <option value="PARTIAL">{bi("Partially Paid", "আংশিক পরিশোধ")}</option>
+          <option value="PAID">{bi("Paid", "পরিশোধিত")}</option>
         </select>
       </div>
 
       {/* Fines Table */}
-      <div className="table-wrapper" role="region" aria-label="Fines register" tabIndex={0}>
+      <div className="table-wrapper" role="region" aria-label={bi("Fines register", "জরিমানা তালিকা")} tabIndex={0}>
         <table className="data-table">
           <thead>
             <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Member</th>
-              <th scope="col">Reason</th>
-              <th scope="col">Status</th>
-              <th scope="col" className="text-right">Fine</th>
-              <th scope="col" className="text-right">Paid</th>
-              <th scope="col" className="text-right">Remaining</th>
-              <th scope="col" className="text-right">Actions</th>
+              <th scope="col">{bi("Date", "তারিখ")}</th>
+              <th scope="col">{bi("Member", "সদস্য")}</th>
+              <th scope="col">{bi("Reason", "কারণ")}</th>
+              <th scope="col">{bi("Status", "অবস্থা")}</th>
+              <th scope="col" className="text-right">{bi("Fine", "জরিমানা")}</th>
+              <th scope="col" className="text-right">{bi("Paid", "পরিশোধ")}</th>
+              <th scope="col" className="text-right">{bi("Remaining", "বাকি")}</th>
+              <th scope="col" className="text-right">{bi("Actions", "অ্যাকশন")}</th>
             </tr>
           </thead>
           <tbody>
             {!data || data.fines.length === 0 ? (
               <tr>
                 <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                  {loading ? "Loading fines..." : "No fines recorded for this filter."}
+                  {loading
+                    ? bi("Loading fines...", "জরিমানা তালিকা লোড হচ্ছে...")
+                    : bi("No fines recorded for this filter.", "এই ফিল্টারে কোনো জরিমানা পাওয়া যায়নি।")}
                 </td>
               </tr>
             ) : (
@@ -371,6 +394,8 @@ export default function FinesPage() {
                   <FragmentRow
                     key={f.id}
                     fine={f}
+                    lang={lang}
+                    bi={bi}
                     isExpanded={isExpanded}
                     onToggleExpand={() =>
                       setExpandedId((prev) => (prev === f.id ? null : f.id))
@@ -391,13 +416,17 @@ export default function FinesPage() {
       <ModalDialog
         open={fineModalOpen}
         onClose={() => setFineModalOpen(false)}
-        title={editingFine ? "Edit Fine" : "Assign Fine (জরিমানা)"}
+        title={
+          editingFine
+            ? bi("Edit Fine", "জরিমানা সম্পাদনা")
+            : bi("Assign Fine (জরিমানা)", "নতুন জরিমানা যোগ করুন")
+        }
       >
         <form onSubmit={handleSaveFine} className="space-y-4">
           {!editingFine && (
             <div className="space-y-1.5">
               <label htmlFor="fine-member" className="block text-sm font-semibold">
-                Member <span aria-hidden="true">*</span>
+                {bi("Member", "সদস্য")} <span aria-hidden="true">*</span>
               </label>
               <select
                 id="fine-member"
@@ -407,7 +436,7 @@ export default function FinesPage() {
                 className="w-full"
               >
                 <option value="" disabled>
-                  Select member
+                  {bi("Select member", "সদস্য নির্বাচন করুন")}
                 </option>
                 {data?.members.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -421,7 +450,7 @@ export default function FinesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="fine-amount" className="block text-sm font-semibold">
-                Fine Amount (৳) <span aria-hidden="true">*</span>
+                {bi("Fine Amount (৳)", "জরিমানার পরিমাণ (৳)")} <span aria-hidden="true">*</span>
               </label>
               <input
                 id="fine-amount"
@@ -432,14 +461,14 @@ export default function FinesPage() {
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="e.g., 100"
+                placeholder={bi("e.g., 100", "যেমন: 100")}
                 className="w-full tabular-nums"
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="fine-date" className="block text-sm font-semibold">
-                Fine Date <span aria-hidden="true">*</span>
+                {bi("Fine Date", "জরিমানার তারিখ")} <span aria-hidden="true">*</span>
               </label>
               <input
                 id="fine-date"
@@ -454,7 +483,7 @@ export default function FinesPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="fine-reason" className="block text-sm font-semibold">
-              Reason <span aria-hidden="true">*</span>
+              {bi("Reason", "কারণ")} <span aria-hidden="true">*</span>
             </label>
             <input
               id="fine-reason"
@@ -463,7 +492,10 @@ export default function FinesPage() {
               minLength={2}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g., Late payment, Mess rule violation"
+              placeholder={bi(
+                "e.g., Late payment, Mess rule violation",
+                "যেমন: দেরিতে জমা, মেসের নিয়ম ভঙ্গ"
+              )}
               className="w-full"
             />
           </div>
@@ -474,10 +506,14 @@ export default function FinesPage() {
               onClick={() => setFineModalOpen(false)}
               className="btn btn-secondary"
             >
-              Cancel
+              {bi("Cancel", "বাতিল")}
             </button>
             <button type="submit" disabled={savingFine} className="btn btn-primary">
-              {savingFine ? "Saving..." : editingFine ? "Save Changes" : "Assign Fine"}
+              {savingFine
+                ? bi("Saving...", "সংরক্ষণ হচ্ছে...")
+                : editingFine
+                  ? bi("Save Changes", "পরিবর্তন সংরক্ষণ")
+                  : bi("Assign Fine", "জরিমানা যোগ করুন")}
             </button>
           </div>
         </form>
@@ -487,10 +523,10 @@ export default function FinesPage() {
       <ModalDialog
         open={Boolean(payingFine)}
         onClose={() => setPayingFine(null)}
-        title="Collect Fine Payment"
+        title={bi("Collect Fine Payment", "জরিমানা আদায় করুন")}
         description={
           payingFine
-            ? `${payingFine.memberName} · ${payingFine.reason} · Remaining due: ${formatTaka(payingFine.remainingAmount)}`
+            ? `${payingFine.memberName} · ${payingFine.reason} · ${bi("Remaining due:", "বাকি:")} ${formatTaka(payingFine.remainingAmount)}`
             : undefined
         }
       >
@@ -499,7 +535,7 @@ export default function FinesPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label htmlFor="pay-amount" className="block text-sm font-semibold">
-                  Payment Amount (৳) <span aria-hidden="true">*</span>
+                  {bi("Payment Amount (৳)", "পরিশোধের পরিমাণ (৳)")} <span aria-hidden="true">*</span>
                 </label>
                 <input
                   id="pay-amount"
@@ -514,13 +550,16 @@ export default function FinesPage() {
                   className="w-full tabular-nums"
                 />
                 <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                  Enter partial or full amount up to {formatTaka(payingFine.remainingAmount)}.
+                  {bi(
+                    `Enter partial or full amount up to ${formatTaka(payingFine.remainingAmount)}.`,
+                    `সর্বোচ্চ ${formatTaka(payingFine.remainingAmount)} পর্যন্ত আংশিক বা সম্পূর্ণ পরিমাণ লিখুন।`
+                  )}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="pay-date" className="block text-sm font-semibold">
-                  Payment Date <span aria-hidden="true">*</span>
+                  {bi("Payment Date", "পরিশোধের তারিখ")} <span aria-hidden="true">*</span>
                 </label>
                 <input
                   id="pay-date"
@@ -536,7 +575,7 @@ export default function FinesPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label htmlFor="pay-method" className="block text-sm font-semibold">
-                  Method
+                  {bi("Method", "মাধ্যম")}
                 </label>
                 <select
                   id="pay-method"
@@ -544,23 +583,23 @@ export default function FinesPage() {
                   onChange={(e) => setPayMethod(e.target.value)}
                   className="w-full"
                 >
-                  {Object.entries(PAYMENT_METHOD_LABELS).map(([k, lbl]) => (
+                  {Object.keys(PAYMENT_METHOD_LABELS).map((k) => (
                     <option key={k} value={k}>
-                      {lbl}
+                      {getPaymentMethodLabel(k, lang)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="pay-note" className="block text-sm font-semibold">
-                  Note (optional)
+                  {bi("Note (optional)", "নোট (ঐচ্ছিক)")}
                 </label>
                 <input
                   id="pay-note"
                   type="text"
                   value={payNote}
                   onChange={(e) => setPayNote(e.target.value)}
-                  placeholder="e.g., Partial payment"
+                  placeholder={bi("e.g., Partial payment", "যেমন: আংশিক পরিশোধ")}
                   className="w-full"
                 />
               </div>
@@ -572,10 +611,12 @@ export default function FinesPage() {
                 onClick={() => setPayingFine(null)}
                 className="btn btn-secondary"
               >
-                Cancel
+                {bi("Cancel", "বাতিল")}
               </button>
               <button type="submit" disabled={savingPay} className="btn btn-primary">
-                {savingPay ? "Recording..." : `Record Payment`}
+                {savingPay
+                  ? bi("Recording...", "সংরক্ষণ হচ্ছে...")
+                  : bi("Record Payment", "পরিশোধ সংরক্ষণ করুন")}
               </button>
             </div>
           </form>
@@ -587,10 +628,13 @@ export default function FinesPage() {
         onClose={() => setDeletingFine(null)}
         onConfirm={handleDeleteFine}
         loading={deleting}
-        title="Delete Fine Record?"
+        title={bi("Delete Fine Record?", "জরিমানা মুছে ফেলবেন?")}
         message={
           deletingFine
-            ? `Delete ${deletingFine.memberName}'s fine of ${formatTaka(deletingFine.amount)} ("${deletingFine.reason}") along with any linked fine payments?`
+            ? bi(
+                `Delete ${deletingFine.memberName}'s fine of ${formatTaka(deletingFine.amount)} ("${deletingFine.reason}") along with any linked fine payments?`,
+                `${deletingFine.memberName}-এর ${formatTaka(deletingFine.amount)} জরিমানা ("${deletingFine.reason}") এবং সংশ্লিষ্ট সব পরিশোধ মুছে ফেলতে চান?`
+              )
             : ""
         }
       />
@@ -600,6 +644,8 @@ export default function FinesPage() {
 
 function FragmentRow({
   fine,
+  lang,
+  bi,
   isExpanded,
   onToggleExpand,
   onPay,
@@ -608,6 +654,8 @@ function FragmentRow({
   onDeletePayment,
 }: {
   fine: FineItem;
+  lang: "en" | "bn";
+  bi: (en: string, bn: string) => string;
   isExpanded: boolean;
   onToggleExpand: () => void;
   onPay: () => void;
@@ -632,10 +680,10 @@ function FragmentRow({
             }
             label={
               fine.status === "PAID"
-                ? "Paid"
+                ? bi("Paid", "পরিশোধিত")
                 : fine.status === "PARTIAL"
-                  ? "Partial"
-                  : "Unpaid"
+                  ? bi("Partial", "আংশিক")
+                  : bi("Unpaid", "বাকি")
             }
           />
         </td>
@@ -658,7 +706,7 @@ function FragmentRow({
                 className="btn btn-primary btn-sm"
               >
                 <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Pay</span>
+                <span>{bi("Pay", "পরিশোধ")}</span>
               </button>
             )}
             {fine.payments.length > 0 && (
@@ -667,7 +715,7 @@ function FragmentRow({
                 onClick={onToggleExpand}
                 aria-expanded={isExpanded}
                 className="btn btn-secondary btn-sm !px-2"
-                aria-label={`Toggle payment history for ${fine.memberName}`}
+                aria-label={bi(`Toggle payment history for ${fine.memberName}`, `${fine.memberName}-এর পরিশোধের ইতিহাস দেখুন`)}
               >
                 {isExpanded ? (
                   <ChevronUp className="w-4 h-4" aria-hidden="true" />
@@ -680,7 +728,7 @@ function FragmentRow({
               type="button"
               onClick={onEdit}
               className="btn btn-ghost btn-sm !px-2"
-              aria-label={`Edit fine for ${fine.memberName}`}
+              aria-label={bi(`Edit fine for ${fine.memberName}`, `${fine.memberName}-এর জরিমানা সম্পাদনা`)}
             >
               <Pencil className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -689,7 +737,7 @@ function FragmentRow({
               onClick={onDelete}
               className="btn btn-ghost btn-sm !px-2"
               style={{ color: "var(--danger)" }}
-              aria-label={`Delete fine for ${fine.memberName}`}
+              aria-label={bi(`Delete fine for ${fine.memberName}`, `${fine.memberName}-এর জরিমানা মুছুন`)}
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -701,7 +749,7 @@ function FragmentRow({
           <td colSpan={8} style={{ backgroundColor: "var(--bg-subtle)" }}>
             <div className="px-2 py-2 space-y-2">
               <div className="text-xs font-bold uppercase" style={{ color: "var(--text-secondary)" }}>
-                Payment History ({fine.payments.length})
+                {bi("Payment History", "পরিশোধের ইতিহাস")} ({fine.payments.length})
               </div>
               <ul className="space-y-1.5 list-none p-0 m-0">
                 {fine.payments.map((p) => (
@@ -717,7 +765,7 @@ function FragmentRow({
                       <strong>{formatTaka(p.amount)}</strong> ·{" "}
                       <span>{formatDateDisplay(p.date)}</span> ·{" "}
                       <span style={{ color: "var(--text-secondary)" }}>
-                        {PAYMENT_METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}
+                        {getPaymentMethodLabel(p.paymentMethod, lang)}
                       </span>
                       {p.note && (
                         <span style={{ color: "var(--text-secondary)" }}> — {p.note}</span>
@@ -729,7 +777,7 @@ function FragmentRow({
                       className="btn btn-ghost btn-sm"
                       style={{ color: "var(--danger)" }}
                     >
-                      Undo Payment
+                      {bi("Undo Payment", "পরিশোধ বাতিল")}
                     </button>
                   </li>
                 ))}

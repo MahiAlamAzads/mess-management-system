@@ -94,7 +94,7 @@ export default function ReportsPage() {
 
   const handleExportExcel = () => {
     if (!report) return;
-    exportReportToExcel(report);
+    exportReportToExcel(report, lang);
     setExportStatus(
       bi(
         `Exported Excel workbook for ${report.scope.label}.`,
@@ -153,7 +153,7 @@ export default function ReportsPage() {
           value={scopeFilter}
           onChange={handleScopeChange}
           periods={report.periods}
-          label="Report Period"
+          label={bi("Report Period", "রিপোর্টের সময়কাল")}
         />
       )}
 
@@ -187,12 +187,15 @@ export default function ReportsPage() {
       )}
 
       {/* Report KPI Grid */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label="Report summary metrics">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label={bi("Report summary metrics", "রিপোর্ট সারসংক্ষেপ")}>
         <MetricCard
           label={
             s && (s.totalRefunded ?? 0) > 0
-              ? `Net Deposits (Refunded ${formatTaka(s.totalRefunded ?? 0)})`
-              : "Total Member Deposits"
+              ? bi(
+                  `Net Deposits (Refunded ${formatTaka(s.totalRefunded ?? 0)})`,
+                  `নিট জমা (ফেরত ${formatTaka(s.totalRefunded ?? 0)})`
+                )
+              : bi("Total Member Deposits", "সদস্যদের মোট জমা")
           }
           value={s ? formatTaka(s.totalDeposited) : "—"}
           accent="positive"
@@ -200,19 +203,28 @@ export default function ReportsPage() {
         <MetricCard
           label={
             s && (s.totalUnpaidFines ?? 0) > 0
-              ? `Total Expenses (incl. ${formatTaka(s.totalUnpaidFines ?? 0)} Unpaid Fines)`
-              : "Total Daily Member Spending"
+              ? bi(
+                  `Total Expenses (incl. ${formatTaka(s.totalUnpaidFines ?? 0)} Unpaid Fines)`,
+                  `মোট খরচ (বাকি জরিমানা ${formatTaka(s.totalUnpaidFines ?? 0)} সহ)`
+                )
+              : bi("Total Daily Member Spending", "মোট দৈনিক খরচ")
           }
           value={s ? formatTaka(s.totalExpenses) : "—"}
         />
-        <MetricCard label="Total Shared Expenses" value={s ? formatTaka(s.totalSharedExpenses) : "—"} />
         <MetricCard
-          label="Total Fines (Collected / Assigned)"
+          label={bi("Total Shared Expenses", "মোট শেয়ার্ড খরচ")}
+          value={s ? formatTaka(s.totalSharedExpenses) : "—"}
+        />
+        <MetricCard
+          label={bi("Total Fines (Collected / Assigned)", "মোট জরিমানা (আদায় / ধার্য)")}
           value={s ? `${formatTaka(s.totalFinesCollected)} / ${formatTaka(s.totalFinesAssigned)}` : "—"}
         />
-        <MetricCard label="Other Income" value={s ? formatTaka(s.totalOtherIncome) : "—"} />
         <MetricCard
-          label="Remaining Mess Fund"
+          label={bi("Other Income", "অন্যান্য আয়")}
+          value={s ? formatTaka(s.totalOtherIncome) : "—"}
+        />
+        <MetricCard
+          label={bi("Remaining Mess Fund", "মেস ফান্ডে অবশিষ্ট")}
           value={s ? formatTaka(s.totalMoneyRemaining) : "—"}
           accent={s && s.totalMoneyRemaining < 0 ? "danger" : "positive"}
         />
@@ -221,28 +233,29 @@ export default function ReportsPage() {
       {/* Member-wise Breakdown */}
       <section className="space-y-3" aria-labelledby="report-members-heading">
         <h2 id="report-members-heading" className="text-lg font-bold">
-          Member-Wise Financial Breakdown
+          {bi("Member-Wise Financial Breakdown", "সদস্যভিত্তিক আর্থিক বিবরণী")}
         </h2>
         <div className="table-wrapper" role="region" aria-labelledby="report-members-heading" tabIndex={0}>
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Member</th>
-                <th scope="col" className="text-right">Prev. Carry</th>
-                <th scope="col" className="text-right">Opening</th>
-                <th scope="col" className="text-right">Deposits</th>
-                <th scope="col" className="text-right">Total Expense</th>
-                <th scope="col" className="text-right">Fines Assigned</th>
-                <th scope="col" className="text-right">Fines Paid</th>
-                <th scope="col" className="text-right">Outstanding Fine</th>
-                <th scope="col" className="text-right">Current Balance</th>
+                <th scope="col">{bi("Member", "সদস্য")}</th>
+                <th scope="col" className="text-right">{bi("Prev. Carry", "আগের জের")}</th>
+                <th scope="col" className="text-right">{bi("Opening", "প্রারম্ভিক")}</th>
+                <th scope="col" className="text-right">{bi("Deposits", "মোট জমা")}</th>
+                <th scope="col" className="text-right">{bi("Total Expense", "মোট খরচ")}</th>
+                <th scope="col" className="text-right">{bi("Fines Assigned", "ধার্য জরিমানা")}</th>
+                <th scope="col" className="text-right">{bi("Fines Paid", "জরিমানা পরিশোধ")}</th>
+                <th scope="col" className="text-right">{bi("Current Balance", "বর্তমান ব্যালেন্স")}</th>
               </tr>
             </thead>
             <tbody>
               {!report || report.memberBreakdown.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                    {loading ? "Generating report..." : "No member records available."}
+                  <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                    {loading
+                      ? bi("Generating report...", "রিপোর্ট তৈরি হচ্ছে...")
+                      : bi("No member records available.", "কোনো সদস্যের তথ্য পাওয়া যায়নি।")}
                   </td>
                 </tr>
               ) : (
@@ -279,18 +292,13 @@ export default function ReportsPage() {
                       <div>{formatTaka(m.totalExpense ?? m.totalDailySpent)}</div>
                       {(m.unpaidFinesInScope ?? 0) > 0 && (
                         <div className="text-[11px]" style={{ color: "var(--danger)" }}>
-                          Daily {formatTaka(m.totalDailySpent)} + Fine{" "}
-                          {formatTaka(m.unpaidFinesInScope ?? 0)}
+                          {bi("Daily", "দৈনিক")} {formatTaka(m.totalDailySpent)} +{" "}
+                          {bi("Fine", "জরিমানা")} {formatTaka(m.unpaidFinesInScope ?? 0)}
                         </div>
                       )}
                     </td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalFines)}</td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalFinesPaid)}</td>
-                    <td className="text-right tabular-nums">
-                      <span style={{ color: m.outstandingFines > 0 ? "var(--danger)" : undefined }}>
-                        {formatTaka(m.outstandingFines)}
-                      </span>
-                    </td>
                     <td className="text-right font-bold tabular-nums">
                       <div className="inline-flex items-center gap-2">
                         <span
@@ -305,7 +313,11 @@ export default function ReportsPage() {
                         </span>
                         <StatusBadge
                           variant={m.availableBalance < 0 ? "due" : "surplus"}
-                          label={m.availableBalance < 0 ? "Owes" : "Credit"}
+                          label={
+                            m.availableBalance < 0
+                              ? bi("Owes", "বাকি")
+                              : bi("Credit", "জমা")
+                          }
                         />
                       </div>
                     </td>
@@ -321,14 +333,14 @@ export default function ReportsPage() {
       {report && report.sharedByCategory.length > 0 && (
         <section className="space-y-3" aria-labelledby="report-shared-heading">
           <h2 id="report-shared-heading" className="text-lg font-bold">
-            Shared Mess Expenses by Category
+            {bi("Shared Mess Expenses by Category", "ক্যাটাগরি অনুযায়ী শেয়ার্ড খরচ")}
           </h2>
           <div className="table-wrapper" role="region" aria-labelledby="report-shared-heading" tabIndex={0}>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Category</th>
-                  <th scope="col" className="text-right">Total Spent</th>
+                  <th scope="col">{bi("Category", "ক্যাটাগরি")}</th>
+                  <th scope="col" className="text-right">{bi("Total Spent", "মোট খরচ")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -341,7 +353,7 @@ export default function ReportsPage() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row">Total Shared Expenses</th>
+                  <th scope="row">{bi("Total Shared Expenses", "মোট শেয়ার্ড খরচ")}</th>
                   <td className="text-right tabular-nums">
                     {formatTaka(report.summary.totalSharedExpenses)}
                   </td>

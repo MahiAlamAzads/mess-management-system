@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { useLang } from "./LanguageProvider";
 
 interface ModalDialogProps {
   open: boolean;
@@ -23,6 +24,7 @@ export function ModalDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
+  const { bi } = useLang();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -113,7 +115,7 @@ export function ModalDialog({
             type="button"
             onClick={onClose}
             className="btn btn-ghost btn-sm !min-h-[40px] !min-w-[40px] !p-2"
-            aria-label="Close dialog"
+            aria-label={bi("Close dialog", "ডায়ালগ বন্ধ করুন")}
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

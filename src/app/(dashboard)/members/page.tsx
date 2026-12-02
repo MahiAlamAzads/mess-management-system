@@ -1002,14 +1002,17 @@ export default function MembersPage() {
               value={scopeFilter}
               onChange={setScopeFilter}
               periods={periods}
-              label="Period"
+              label={bi("Period", "সময়কাল")}
             />
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className="text-xs font-semibold px-3 py-2 rounded-lg whitespace-nowrap"
                 style={{ backgroundColor: "var(--bg-subtle)", color: "var(--text-secondary)" }}
               >
-                {activeCount} Active / {displayedMembers.length} Shown (of {members.length})
+                {bi(
+                  `${activeCount} Active / ${displayedMembers.length} Shown (of ${members.length})`,
+                  `${activeCount} সক্রিয় / ${displayedMembers.length} জন প্রদর্শিত (মোট ${members.length})`
+                )}
               </span>
               {hasActiveFilters && (
                 <button
@@ -1018,7 +1021,7 @@ export default function MembersPage() {
                   className="btn btn-ghost btn-sm"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                  <span>Reset</span>
+                  <span>{bi("Reset", "রিসেট")}</span>
                 </button>
               )}
             </div>
@@ -1032,12 +1035,15 @@ export default function MembersPage() {
                 aria-hidden="true"
               />
               <label htmlFor="member-search" className="sr-only">
-                Search members by name or phone
+                {bi("Search members by name or phone", "নাম বা ফোন দিয়ে সদস্য খুঁজুন")}
               </label>
               <input
                 id="member-search"
                 type="search"
-                placeholder="Search name (বাংলা / Eng) or phone..."
+                placeholder={bi(
+                  "Search name (বাংলা / Eng) or phone...",
+                  "সদস্যের নাম বা ফোন খুঁজুন..."
+                )}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full !pl-10 !min-h-[42px] text-sm"
@@ -1046,49 +1052,49 @@ export default function MembersPage() {
 
             <select
               id="member-status-filter"
-              aria-label="Filter by member status"
+              aria-label={bi("Filter by member status", "সদস্যের অবস্থা ফিল্টার")}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")
               }
               className="!min-h-[42px] text-sm"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">Active Only</option>
-              <option value="INACTIVE">Inactive Only</option>
+              <option value="ALL">{bi("All Statuses", "সব অবস্থা")}</option>
+              <option value="ACTIVE">{bi("Active Only", "শুধু সক্রিয়")}</option>
+              <option value="INACTIVE">{bi("Inactive Only", "শুধু নিষ্ক্রিয়")}</option>
             </select>
 
             <select
               id="member-balance-filter"
-              aria-label="Filter by balance or financial status"
+              aria-label={bi("Filter by balance or financial status", "ব্যালেন্স ও বকেয়া ফিল্টার")}
               value={balanceFilter}
               onChange={(e) => setBalanceFilter(e.target.value as BalanceFilter)}
               className="!min-h-[42px] text-sm"
             >
-              <option value="ALL">All Balances & Dues</option>
-              <option value="DUE">Due Only (− Balance)</option>
-              <option value="AVAILABLE">Available Credit (+ Balance)</option>
-              <option value="SETTLED">Settled (৳0 Balance)</option>
-              <option value="FINE_DUE">Has Unpaid Fine</option>
-              <option value="HAS_CARRY">Has Prev. Month Carry</option>
-              <option value="HAS_DEPOSITS">Has Deposits</option>
-              <option value="SELECTED">Selected Checkmarks Only</option>
+              <option value="ALL">{bi("All Balances & Dues", "সব ব্যালেন্স ও বকেয়া")}</option>
+              <option value="DUE">{bi("Due Only (− Balance)", "শুধু বাকি (− ব্যালেন্স)")}</option>
+              <option value="AVAILABLE">{bi("Available Credit (+ Balance)", "শুধু জমা আছে (+ ব্যালেন্স)")}</option>
+              <option value="SETTLED">{bi("Settled (৳0 Balance)", "সমান (৳০ ব্যালেন্স)")}</option>
+              <option value="FINE_DUE">{bi("Has Unpaid Fine", "অপরিশোধিত জরিমানা আছে")}</option>
+              <option value="HAS_CARRY">{bi("Has Prev. Month Carry", "আগের মাসের জের আছে")}</option>
+              <option value="HAS_DEPOSITS">{bi("Has Deposits", "টাকা জমা আছে")}</option>
+              <option value="SELECTED">{bi("Selected Checkmarks Only", "শুধু সিলেক্ট করা সদস্য")}</option>
             </select>
 
             <select
               id="member-sort-by"
-              aria-label="Sort members by"
+              aria-label={bi("Sort members by", "সদস্য সাজানোর ক্রম")}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as MemberSortOption)}
               className="!min-h-[42px] text-sm"
             >
-              <option value="CUSTOM">Sort: Register Order (Draggable)</option>
-              <option value="NAME_ASC">Sort: Name (A → Z / অ → ঞ)</option>
-              <option value="BALANCE_DESC">Sort: Balance (High → Low)</option>
-              <option value="BALANCE_ASC">Sort: Balance (Most Due First)</option>
-              <option value="EXPENSE_DESC">Sort: Total Expense (High → Low)</option>
-              <option value="DEPOSIT_DESC">Sort: Deposited (High → Low)</option>
-              <option value="FINE_DESC">Sort: Fine Due (High → Low)</option>
+              <option value="CUSTOM">{bi("Sort: Register Order (Draggable)", "ক্রম: রেজিস্টার সিরিয়াল (ড্র্যাগ)")}</option>
+              <option value="NAME_ASC">{bi("Sort: Name (A → Z / অ → ঞ)", "ক্রম: নাম অনুযায়ী")}</option>
+              <option value="BALANCE_DESC">{bi("Sort: Balance (High → Low)", "ক্রম: ব্যালেন্স (বেশি → কম)")}</option>
+              <option value="BALANCE_ASC">{bi("Sort: Balance (Most Due First)", "ক্রম: সবচেয়ে বেশি বাকি আগে")}</option>
+              <option value="EXPENSE_DESC">{bi("Sort: Total Expense (High → Low)", "ক্রম: মোট খরচ (বেশি → কম)")}</option>
+              <option value="DEPOSIT_DESC">{bi("Sort: Deposited (High → Low)", "ক্রম: মোট জমা (বেশি → কম)")}</option>
+              <option value="FINE_DESC">{bi("Sort: Fine Due (High → Low)", "ক্রম: বাকি জরিমানা (বেশি → কম)")}</option>
             </select>
           </div>
         </div>
@@ -1098,7 +1104,7 @@ export default function MembersPage() {
       {visibleSelectedMembers.length > 0 && (
         <div
           role="region"
-          aria-label="Selected members actions and totals"
+          aria-label={bi("Selected members actions and totals", "সিলেক্ট করা সদস্যদের অ্যাকশন ও যোগফল")}
           className="card p-4 border-2 space-y-3"
           style={{
             backgroundColor: "var(--accent-soft)",
@@ -1109,8 +1115,10 @@ export default function MembersPage() {
             <div className="flex items-center gap-2 font-bold text-sm" style={{ color: "var(--accent-text)" }}>
               <CheckSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
-                {visibleSelectedMembers.length} member
-                {visibleSelectedMembers.length === 1 ? "" : "s"} selected
+                {bi(
+                  `${visibleSelectedMembers.length} member${visibleSelectedMembers.length === 1 ? "" : "s"} selected`,
+                  `${visibleSelectedMembers.length} জন সদস্য সিলেক্ট করা হয়েছে`
+                )}
               </span>
             </div>
 
@@ -1122,7 +1130,7 @@ export default function MembersPage() {
                 className="btn btn-secondary btn-sm"
               >
                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{exportingPdf ? "Exporting..." : "PDF"}</span>
+                <span>{exportingPdf ? bi("Exporting...", "তৈরি হচ্ছে...") : "PDF"}</span>
               </button>
               <button
                 type="button"
@@ -1139,7 +1147,7 @@ export default function MembersPage() {
                 className="btn btn-primary btn-sm"
               >
                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Mark Active</span>
+                <span>{bi("Mark Active", "সক্রিয় করুন")}</span>
               </button>
               <button
                 type="button"
@@ -1148,7 +1156,7 @@ export default function MembersPage() {
                 className="btn btn-secondary btn-sm"
               >
                 <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Mark Inactive</span>
+                <span>{bi("Mark Inactive", "নিষ্ক্রিয় করুন")}</span>
               </button>
               <button
                 type="button"
@@ -1156,7 +1164,7 @@ export default function MembersPage() {
                 className="btn btn-ghost btn-sm"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Clear</span>
+                <span>{bi("Clear", "মুছুন")}</span>
               </button>
             </div>
           </div>
@@ -1199,12 +1207,18 @@ export default function MembersPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1" style={{ color: "var(--text-secondary)" }}>
         <span>
           {canReorder
-            ? "Tip: Use checkboxes to select members (Shift+Click for a range), or drag the grip handle to reorder."
-            : "Clear search and status filters to enable drag-and-drop reordering."}
+            ? bi(
+                "Tip: Use checkboxes to select members (Shift+Click for a range), or drag the grip handle to reorder.",
+                "টিপস: চেকবক্স দিয়ে সদস্য সিলেক্ট করুন (Shift+Click দিয়ে একাধিক), অথবা ড্র্যাগ হ্যান্ডেল ধরে সিরিয়াল সাজান।"
+              )
+            : bi(
+                "Clear search and filters to enable drag-and-drop reordering.",
+                "ড্র্যাগ করে সিরিয়াল সাজাতে সার্চ ও ফিল্টার রিসেট করুন।"
+              )}
         </span>
         {savingOrder && (
           <span className="font-semibold" style={{ color: "var(--accent-text)" }}>
-            Saving order...
+            {bi("Saving order...", "ক্রম সংরক্ষণ হচ্ছে...")}
           </span>
         )}
       </div>
@@ -1378,7 +1392,11 @@ export default function MembersPage() {
                     <td>
                       <StatusBadge
                         variant={m.status === "ACTIVE" ? "active" : "inactive"}
-                        label={m.status === "ACTIVE" ? "Active" : "Inactive"}
+                        label={
+                          m.status === "ACTIVE"
+                            ? bi("Active", "সক্রিয়")
+                            : bi("Inactive", "নিষ্ক্রিয়")
+                        }
                       />
                     </td>
                     <td className="text-right tabular-nums">
@@ -1423,7 +1441,7 @@ export default function MembersPage() {
                           href={`/members/${m.id}`}
                           className="btn btn-secondary btn-sm"
                         >
-                          Ledger
+                          {bi("Ledger", "হিসাব")}
                         </Link>
                         <button
                           type="button"
@@ -1516,13 +1534,20 @@ export default function MembersPage() {
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingMember ? "Edit Member" : "Add New Member"}
-        description="Maintain accurate member profiles for mess ledger tracking."
+        title={
+          editingMember
+            ? bi("Edit Member", "সদস্যের তথ্য সম্পাদনা")
+            : bi("Add New Member", "নতুন সদস্য যোগ করুন")
+        }
+        description={bi(
+          "Maintain accurate member profiles for mess ledger tracking.",
+          "সঠিক মেস হিসাবের জন্য সদস্যের তথ্য সংরক্ষণ করুন।"
+        )}
       >
         <form onSubmit={handleSaveMember} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="member-fullname" className="block text-sm font-semibold">
-              Full Name <span aria-hidden="true">*</span>
+              {bi("Full Name", "সম্পূর্ণ নাম")} <span aria-hidden="true">*</span>
             </label>
             <input
               id="member-fullname"
@@ -1531,14 +1556,14 @@ export default function MembersPage() {
               minLength={2}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g., Mahi Alam"
+              placeholder={bi("e.g., Mahi Alam", "যেমন: মাহি আলম")}
               className="w-full"
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="member-phone" className="block text-sm font-semibold">
-              Phone Number (optional)
+              {bi("Phone Number (optional)", "ফোন নম্বর (ঐচ্ছিক)")}
             </label>
             <input
               id="member-phone"
@@ -1546,7 +1571,7 @@ export default function MembersPage() {
               autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g., 01711-000000"
+              placeholder={bi("e.g., 01711-000000", "যেমন: 01711-000000")}
               className="w-full"
             />
           </div>
@@ -1554,7 +1579,7 @@ export default function MembersPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="member-joining-date" className="block text-sm font-semibold">
-                Joining Date <span aria-hidden="true">*</span>
+                {bi("Joining Date", "যোগদানের তারিখ")} <span aria-hidden="true">*</span>
               </label>
               <input
                 id="member-joining-date"
@@ -1568,7 +1593,7 @@ export default function MembersPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="member-status" className="block text-sm font-semibold">
-                Status
+                {bi("Status", "অবস্থা")}
               </label>
               <select
                 id="member-status"
@@ -1576,8 +1601,8 @@ export default function MembersPage() {
                 onChange={(e) => setStatus(e.target.value as "ACTIVE" | "INACTIVE")}
                 className="w-full"
               >
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
+                <option value="ACTIVE">{bi("Active", "সক্রিয়")}</option>
+                <option value="INACTIVE">{bi("Inactive", "নিষ্ক্রিয়")}</option>
               </select>
             </div>
           </div>
@@ -1585,7 +1610,7 @@ export default function MembersPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="member-prev-carry" className="block text-sm font-semibold">
-                Previous Month Carry (৳)
+                {bi("Previous Month Carry (৳)", "আগের মাসের জের (৳)")}
               </label>
               <input
                 id="member-prev-carry"
@@ -1594,17 +1619,20 @@ export default function MembersPage() {
                 step="0.01"
                 value={previousMonthCarry}
                 onChange={(e) => setPreviousMonthCarry(e.target.value)}
-                placeholder="e.g., 500 or -300"
+                placeholder={bi("e.g., 500 or -300", "যেমন: 500 বা -300")}
                 className="w-full tabular-nums"
               />
               <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Positive (+) = last month advance · Negative (−) = last month due.
+                {bi(
+                  "Positive (+) = last month advance · Negative (−) = last month due.",
+                  "প্লাস (+) = আগের মাসের জমা · মাইনাস (−) = আগের মাসের বাকি।"
+                )}
               </p>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="member-initial-balance" className="block text-sm font-semibold">
-                Initial Balance (৳, optional)
+                {bi("Initial Balance (৳, optional)", "প্রারম্ভিক ব্যালেন্স (৳, ঐচ্ছিক)")}
               </label>
               <input
                 id="member-initial-balance"
@@ -1617,7 +1645,7 @@ export default function MembersPage() {
                 className="w-full tabular-nums"
               />
               <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                Opening credit when joining.
+                {bi("Opening credit when joining.", "যোগদানের সময়ের প্রারম্ভিক জমা।")}
               </p>
             </div>
           </div>
@@ -1628,14 +1656,14 @@ export default function MembersPage() {
               onClick={() => setModalOpen(false)}
               className="btn btn-secondary"
             >
-              Cancel
+              {bi("Cancel", "বাতিল")}
             </button>
             <button type="submit" disabled={saving} className="btn btn-primary">
               {saving
-                ? "Saving..."
+                ? bi("Saving...", "সংরক্ষণ হচ্ছে...")
                 : editingMember
-                  ? "Save Changes"
-                  : "Add Member"}
+                  ? bi("Save Changes", "পরিবর্তন সংরক্ষণ")
+                  : bi("Add Member", "সদস্য যোগ করুন")}
             </button>
           </div>
         </form>
@@ -1645,8 +1673,14 @@ export default function MembersPage() {
       <ModalDialog
         open={carryModalOpen}
         onClose={() => setCarryModalOpen(false)}
-        title="Previous Month Carry-Forward (আগের মাসের হিসাব)"
-        description="Enter positive (+) for advance balance or negative (−) for due from last month. Leave blank for ৳0."
+        title={bi(
+          "Previous Month Carry-Forward (আগের মাসের হিসাব)",
+          "আগের মাসের হিসাব / জের (প্লাস ও মাইনাস)"
+        )}
+        description={bi(
+          "Enter positive (+) for advance balance or negative (−) for due from last month. Leave blank for ৳0.",
+          "আগের মাসের পাওনা/জমা থাকলে প্লাস (+) এবং বাকি থাকলে মাইনাস (−) লিখুন। ফাঁকা রাখলে ৳০ ধরা হবে।"
+        )}
         maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSaveBulkCarry} className="space-y-4">
@@ -1658,19 +1692,19 @@ export default function MembersPage() {
             }}
           >
             <div>
-              <div style={{ color: "var(--text-secondary)" }}>Total Plus (+)</div>
+              <div style={{ color: "var(--text-secondary)" }}>{bi("Total Plus (+)", "মোট প্লাস (+)")}</div>
               <div className="text-sm font-extrabold tabular-nums" style={{ color: "var(--accent-text)" }}>
                 {formatTaka(carryTotals.plus, { showSign: true })}
               </div>
             </div>
             <div>
-              <div style={{ color: "var(--text-secondary)" }}>Total Minus (−)</div>
+              <div style={{ color: "var(--text-secondary)" }}>{bi("Total Minus (−)", "মোট মাইনাস (−)")}</div>
               <div className="text-sm font-extrabold tabular-nums" style={{ color: "var(--danger)" }}>
                 {formatTaka(carryTotals.minus)}
               </div>
             </div>
             <div>
-              <div style={{ color: "var(--text-secondary)" }}>Net Carry</div>
+              <div style={{ color: "var(--text-secondary)" }}>{bi("Net Carry", "নিট জের")}</div>
               <div className="text-sm font-extrabold tabular-nums">
                 {formatTaka(carryTotals.net, { showSign: true })}
               </div>
@@ -1736,11 +1770,15 @@ export default function MembersPage() {
               onClick={() => setCarryModalOpen(false)}
               className="btn btn-secondary"
             >
-              Cancel
+              {bi("Cancel", "বাতিল")}
             </button>
             <button type="submit" disabled={savingCarry} className="btn btn-primary">
               <Save className="w-4 h-4" aria-hidden="true" />
-              <span>{savingCarry ? "Saving..." : "Save All Carry Balances"}</span>
+              <span>
+                {savingCarry
+                  ? bi("Saving...", "সংরক্ষণ হচ্ছে...")
+                  : bi("Save All Carry Balances", "সব জের সংরক্ষণ করুন")}
+              </span>
             </button>
           </div>
         </form>
@@ -1751,13 +1789,16 @@ export default function MembersPage() {
         onClose={() => setDeletingMember(null)}
         onConfirm={handleDeleteConfirm}
         loading={deleting}
-        title="Remove Member?"
+        title={bi("Remove Member?", "সদস্য মুছে ফেলবেন?")}
         message={
           deletingMember
-            ? `Remove "${deletingMember.fullName}" permanently? Note: members with existing financial records cannot be deleted — deactivate them instead to preserve mess history.`
+            ? bi(
+                `Remove "${deletingMember.fullName}" permanently? Note: members with existing financial records cannot be deleted — deactivate them instead to preserve mess history.`,
+                `"${deletingMember.fullName}"-কে স্থায়ীভাবে মুছে ফেলতে চান? বিঃদ্রঃ যাদের আর্থিক লেনদেন আছে তাদের মুছা যাবে না — ইতিহাস রাখতে নিষ্ক্রিয় করে দিন।`
+              )
             : ""
         }
-        confirmLabel="Remove Member"
+        confirmLabel={bi("Remove Member", "সদস্য মুছুন")}
       />
     </div>
   );
