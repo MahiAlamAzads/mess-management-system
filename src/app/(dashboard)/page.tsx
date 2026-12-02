@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertOctagon,
   ArrowRight,
+  BookOpen,
   CalendarDays,
   CalendarRange,
   Coins,
   Plus,
   ReceiptText,
+  Search,
   Table2,
   TrendingDown,
   Users,
@@ -32,7 +34,13 @@ import {
   buildScopeQueryParams,
 } from "@/components/ScopeSelector";
 import { StatusBadge } from "@/components/StatusBadge";
-import { formatDateDisplay, formatTaka, getCurrentMonthISO } from "@/lib/money";
+import {
+  formatDateDisplay,
+  formatTaka,
+  fromPaisa,
+  getCurrentMonthISO,
+  toPaisa,
+} from "@/lib/money";
 
 interface DashboardResponse {
   scope: { mode: string; label: string; startISO?: string; endISO?: string; periodId?: string };
@@ -41,7 +49,9 @@ interface DashboardResponse {
   kpis: {
     totalMembers: number;
     activeMembers: number;
+    totalPreviousMonthCarry?: number;
     totalDeposited: number;
+    totalRefunded?: number;
     totalDailyExpenses: number;
     totalSharedExpenses: number;
     totalExpenses: number;
@@ -94,12 +104,16 @@ interface DashboardResponse {
   }>;
 }
 
+type LedgerQuickFilter = "ALL" | "DUE" | "AVAILABLE" | "FINE_DUE" | "HAS_CARRY";
+
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showTrendTable, setShowTrendTable] = useState(false);
   const [showMemberChartTable, setShowMemberChartTable] = useState(false);
+  const [ledgerSearch, setLedgerSearch] = useState("");
+  const [ledgerFilter, setLedgerFilter] = useState<LedgerQuickFilter>("ALL");
   const [filterInitialized, setFilterInitialized] = useState(false);
   const [scopeFilter, setScopeFilter] = useState<ScopeFilterValue>({
     mode: "period",
@@ -150,6 +164,61 @@ export default function DashboardPage() {
     }
   };
 
+  const filteredLedgerRows = useMemo(() => {
+    const rows = data?.memberSummaries ?? [];
+    const q = ledgerSearch.trim().toLowerCase();
+    return rows
+      .map((m, idx) => ({ ...m, serial: idx + 1 }))
+      .filter((m) => {
+        if (q && !m.fullName.toLowerCase().includes(q)) return false;
+        if (ledgerFilter === "DUE") return m.availableBalance < 0;
+        if (ledgerFilter === "AVAILABLE") return m.availableBalance > 0;
+        if (ledgerFilter === "FINE_DUE") return m.outstandingFines > 0;
+        if (ledgerFilter === "HAS_CARRY") return m.previousMonthCarry !== 0;
+        return true;
+      });
+  }, [data?.memberSummaries, ledgerSearch, ledgerFilter]);
+
+  const ledgerTotals = useMemo(() => {
+    let prevCarryPaisa = 0;
+    let prevCarryPlusPaisa = 0;
+    let prevCarryMinusPaisa = 0;
+    let depositedPaisa = 0;
+    let dailySpentPaisa = 0;
+    let fineDuePaisa = 0;
+    let availablePaisa = 0;
+    let creditPaisa = 0;
+    let duePaisa = 0;
+
+    for (const m of filteredLedgerRows) {
+      const carry = toPaisa(m.previousMonthCarry);
+      prevCarryPaisa += carry;
+      if (carry > 0) prevCarryPlusPaisa += carry;
+      if (carry < 0) prevCarryMinusPaisa += carry;
+
+      depositedPaisa += toPaisa(m.totalDeposited);
+      dailySpentPaisa += toPaisa(m.totalDailySpent);
+      fineDuePaisa += toPaisa(m.outstandingFines);
+
+      const bal = toPaisa(m.availableBalance);
+      availablePaisa += bal;
+      if (bal > 0) creditPaisa += bal;
+      if (bal < 0) duePaisa += bal;
+    }
+
+    return {
+      prevCarry: fromPaisa(prevCarryPaisa),
+      prevCarryPlus: fromPaisa(prevCarryPlusPaisa),
+      prevCarryMinus: fromPaisa(prevCarryMinusPaisa),
+      deposited: fromPaisa(depositedPaisa),
+      dailySpent: fromPaisa(dailySpentPaisa),
+      fineDue: fromPaisa(fineDuePaisa),
+      available: fromPaisa(availablePaisa),
+      credit: fromPaisa(creditPaisa),
+      due: fromPaisa(duePaisa),
+    };
+  }, [filteredLedgerRows]);
+
   const kpis = data?.kpis;
 
   return (
@@ -178,7 +247,7 @@ export default function DashboardPage() {
           </Link>
           <Link href="/deposits" className="btn btn-secondary btn-sm">
             <Wallet className="w-4 h-4" aria-hidden="true" />
-            <span>Add Deposit</span>
+            <span>Add Deposit / Refund</span>
           </Link>
           <Link href="/fines" className="btn btn-secondary btn-sm">
             <AlertOctagon className="w-4 h-4" aria-hidden="true" />
@@ -223,7 +292,11 @@ export default function DashboardPage() {
           <KpiCard
             title="Total Money Deposited"
             value={kpis ? formatTaka(kpis.totalDeposited) : "—"}
-            subtitle="Member contributions (টাকা জমা)"
+            subtitle={
+              kpis && (kpis.totalRefunded ?? 0) > 0
+                ? `Net after ${formatTaka(kpis.totalRefunded ?? 0)} refunded`
+                : "Member contributions (টাকা জমা)"
+            }
             icon={<Wallet className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
@@ -270,6 +343,273 @@ export default function DashboardPage() {
             subtitle="Guest meals & misc. inflows"
             icon={<ReceiptText className="w-5 h-5" aria-hidden="true" />}
           />
+        </div>
+      </section>
+
+      {/* Dashboard Member Financial Ledger */}
+      <section className="card p-4 sm:p-5 space-y-4" aria-labelledby="member-ledger-heading">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 id="member-ledger-heading" className="text-lg font-extrabold flex items-center gap-2">
+              <BookOpen className="w-5 h-5" style={{ color: "var(--accent)" }} aria-hidden="true" />
+              <span>Member Financial Ledger</span>
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+              Prev. Carry + Deposited − Daily Spent − Fine Due = Available Balance
+            </p>
+          </div>
+          <Link href="/members" className="btn btn-secondary btn-sm self-start md:self-auto">
+            <span>Manage Members & Carry</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {/* 5-Column Ledger Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <LedgerSummaryPill
+            label="Prev. Carry"
+            value={formatTaka(ledgerTotals.prevCarry, { showSign: true })}
+            sub={`+${formatTaka(ledgerTotals.prevCarryPlus)} · ${formatTaka(ledgerTotals.prevCarryMinus)}`}
+            tone={
+              ledgerTotals.prevCarry < 0
+                ? "danger"
+                : ledgerTotals.prevCarry > 0
+                  ? "positive"
+                  : "neutral"
+            }
+          />
+          <LedgerSummaryPill
+            label="Deposited"
+            value={formatTaka(ledgerTotals.deposited)}
+            sub={`${filteredLedgerRows.length} member${filteredLedgerRows.length === 1 ? "" : "s"}`}
+            tone="positive"
+          />
+          <LedgerSummaryPill
+            label="Daily Spent"
+            value={formatTaka(ledgerTotals.dailySpent)}
+            sub="Total meal & daily"
+            tone="neutral"
+          />
+          <LedgerSummaryPill
+            label="Fine Due"
+            value={formatTaka(ledgerTotals.fineDue)}
+            sub="Unpaid fines"
+            tone={ledgerTotals.fineDue > 0 ? "danger" : "neutral"}
+          />
+          <LedgerSummaryPill
+            label="Available Balance"
+            value={formatTaka(ledgerTotals.available)}
+            sub={`Credit ${formatTaka(ledgerTotals.credit)} · Due ${formatTaka(ledgerTotals.due)}`}
+            tone={ledgerTotals.available < 0 ? "danger" : "accent"}
+          />
+        </div>
+
+        {/* Search & Quick Filters */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: "var(--text-muted)" }}
+              aria-hidden="true"
+            />
+            <label htmlFor="dashboard-ledger-search" className="sr-only">
+              Search member in ledger
+            </label>
+            <input
+              id="dashboard-ledger-search"
+              type="search"
+              placeholder="Search member name..."
+              value={ledgerSearch}
+              onChange={(e) => setLedgerSearch(e.target.value)}
+              className="w-full !pl-9 !min-h-[38px] !py-1.5 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter ledger rows">
+            {(
+              [
+                { id: "ALL", label: "All" },
+                { id: "DUE", label: "Due (−)" },
+                { id: "AVAILABLE", label: "Available (+)" },
+                { id: "FINE_DUE", label: "Fine Due" },
+                { id: "HAS_CARRY", label: "Prev. Carry" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={ledgerFilter === opt.id}
+                onClick={() => setLedgerFilter(opt.id)}
+                className={`btn btn-sm !min-h-[36px] ${
+                  ledgerFilter === opt.id ? "btn-primary" : "btn-secondary"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Ledger Table */}
+        <div className="table-wrapper" role="region" aria-labelledby="member-ledger-heading" tabIndex={0}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col" className="w-12">#</th>
+                <th scope="col">Member</th>
+                <th scope="col" className="text-right">Prev. Carry</th>
+                <th scope="col" className="text-right">Deposited</th>
+                <th scope="col" className="text-right">Daily Spent</th>
+                <th scope="col" className="text-right">Fine Due</th>
+                <th scope="col" className="text-right">Available Balance</th>
+                <th scope="col" className="text-right">Ledger</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredLedgerRows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                    {loading
+                      ? "Loading member ledger..."
+                      : data?.memberSummaries.length
+                        ? "No members match the selected filter."
+                        : "No members yet."}
+                  </td>
+                </tr>
+              ) : (
+                filteredLedgerRows.map((m) => (
+                  <tr key={m.id}>
+                    <td className="text-xs font-bold tabular-nums" style={{ color: "var(--text-muted)" }}>
+                      #{m.serial}
+                    </td>
+                    <th scope="row" className="font-semibold">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/members/${m.id}`}
+                          className="hover:underline font-semibold"
+                          style={{ color: "var(--text-primary)" }}
+                        >
+                          {m.fullName}
+                        </Link>
+                        {m.status === "INACTIVE" && (
+                          <StatusBadge variant="inactive" label="Inactive" />
+                        )}
+                      </div>
+                    </th>
+                    <td className="text-right tabular-nums">
+                      <span
+                        className={m.previousMonthCarry !== 0 ? "font-semibold" : ""}
+                        style={{
+                          color:
+                            m.previousMonthCarry < 0
+                              ? "var(--danger)"
+                              : m.previousMonthCarry > 0
+                                ? "var(--accent-text)"
+                                : "var(--text-muted)",
+                        }}
+                      >
+                        {formatTaka(m.previousMonthCarry, { showSign: true })}
+                      </span>
+                    </td>
+                    <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
+                    <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
+                    <td className="text-right tabular-nums">
+                      {m.outstandingFines > 0 ? (
+                        <span className="font-semibold" style={{ color: "var(--danger)" }}>
+                          {formatTaka(m.outstandingFines)}
+                        </span>
+                      ) : (
+                        <span style={{ color: "var(--text-muted)" }}>{formatTaka(0)}</span>
+                      )}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <span
+                          className="font-bold"
+                          style={{
+                            color:
+                              m.availableBalance < 0
+                                ? "var(--danger)"
+                                : "var(--accent-text)",
+                          }}
+                        >
+                          {formatTaka(m.availableBalance)}
+                        </span>
+                        <StatusBadge
+                          variant={
+                            m.availableBalance < 0
+                              ? "due"
+                              : m.availableBalance === 0
+                                ? "neutral"
+                                : "surplus"
+                          }
+                          label={
+                            m.availableBalance < 0
+                              ? "Due"
+                              : m.availableBalance === 0
+                                ? "Settled"
+                                : "Available"
+                          }
+                        />
+                      </div>
+                    </td>
+                    <td className="text-right">
+                      <Link href={`/members/${m.id}`} className="btn btn-secondary btn-sm">
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            {filteredLedgerRows.length > 0 && (
+              <tfoot>
+                <tr>
+                  <th scope="row" colSpan={2}>
+                    Total ({filteredLedgerRows.length} member
+                    {filteredLedgerRows.length === 1 ? "" : "s"})
+                  </th>
+                  <td
+                    className="text-right tabular-nums"
+                    style={{
+                      color:
+                        ledgerTotals.prevCarry < 0
+                          ? "var(--danger)"
+                          : ledgerTotals.prevCarry > 0
+                            ? "var(--accent-text)"
+                            : undefined,
+                    }}
+                  >
+                    {formatTaka(ledgerTotals.prevCarry, { showSign: true })}
+                  </td>
+                  <td className="text-right tabular-nums" style={{ color: "var(--accent-text)" }}>
+                    {formatTaka(ledgerTotals.deposited)}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {formatTaka(ledgerTotals.dailySpent)}
+                  </td>
+                  <td
+                    className="text-right tabular-nums"
+                    style={{ color: ledgerTotals.fineDue > 0 ? "var(--danger)" : undefined }}
+                  >
+                    {formatTaka(ledgerTotals.fineDue)}
+                  </td>
+                  <td
+                    className="text-right tabular-nums"
+                    style={{
+                      color:
+                        ledgerTotals.available < 0
+                          ? "var(--danger)"
+                          : "var(--accent-text)",
+                    }}
+                  >
+                    {formatTaka(ledgerTotals.available)}
+                  </td>
+                  <td />
+                </tr>
+              </tfoot>
+            )}
+          </table>
         </div>
       </section>
 
@@ -439,135 +779,6 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Individual Member Balances Table */}
-      <section className="space-y-3" aria-labelledby="member-balances-heading">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 id="member-balances-heading" className="text-lg font-bold">
-              Individual Member Balances
-            </h2>
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Formula: Prev. Month Carry + Opening + Net Deposits − Daily Spending − Outstanding Fines
-            </p>
-          </div>
-          <Link href="/members" className="btn btn-secondary btn-sm">
-            <span>Manage Members</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </Link>
-        </div>
-
-        <div className="table-wrapper" role="region" aria-labelledby="member-balances-heading" tabIndex={0}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Member</th>
-                <th scope="col">Status</th>
-                <th scope="col" className="text-right">Prev. Carry</th>
-                <th scope="col" className="text-right">Deposited</th>
-                <th scope="col" className="text-right">Daily Spent</th>
-                <th scope="col" className="text-right">Outstanding Fine</th>
-                <th scope="col" className="text-right">Available Balance</th>
-                <th scope="col" className="text-right">Ledger</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!data || data.memberSummaries.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
-                    {loading ? "Loading member balances..." : "No members yet."}
-                  </td>
-                </tr>
-              ) : (
-                data.memberSummaries.map((m) => (
-                  <tr key={m.id}>
-                    <th scope="row" className="font-semibold">
-                      <Link
-                        href={`/members/${m.id}`}
-                        className="hover:underline font-semibold"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        {m.fullName}
-                      </Link>
-                    </th>
-                    <td>
-                      <StatusBadge
-                        variant={m.status === "ACTIVE" ? "active" : "inactive"}
-                        label={m.status === "ACTIVE" ? "Active" : "Inactive"}
-                      />
-                    </td>
-                    <td className="text-right tabular-nums">
-                      <span
-                        className={m.previousMonthCarry !== 0 ? "font-semibold" : ""}
-                        style={{
-                          color:
-                            m.previousMonthCarry < 0
-                              ? "var(--danger)"
-                              : m.previousMonthCarry > 0
-                                ? "var(--accent-text)"
-                                : "var(--text-muted)",
-                        }}
-                      >
-                        {formatTaka(m.previousMonthCarry, { showSign: true })}
-                      </span>
-                    </td>
-                    <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
-                    <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
-                    <td className="text-right tabular-nums">
-                      {m.outstandingFines > 0 ? (
-                        <span className="font-semibold" style={{ color: "var(--danger)" }}>
-                          {formatTaka(m.outstandingFines)}
-                        </span>
-                      ) : (
-                        formatTaka(0)
-                      )}
-                    </td>
-                    <td className="text-right tabular-nums">
-                      <div className="inline-flex items-center justify-end gap-2">
-                        <span
-                          className="font-bold"
-                          style={{
-                            color:
-                              m.availableBalance < 0
-                                ? "var(--danger)"
-                                : "var(--accent-text)",
-                          }}
-                        >
-                          {formatTaka(m.availableBalance)}
-                        </span>
-                        <StatusBadge
-                          variant={
-                            m.availableBalance < 0
-                              ? "due"
-                              : m.availableBalance === 0
-                                ? "neutral"
-                                : "surplus"
-                          }
-                          label={
-                            m.availableBalance < 0
-                              ? "Due"
-                              : m.availableBalance === 0
-                                ? "Settled"
-                                : "Available"
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td className="text-right">
-                      <Link
-                        href={`/members/${m.id}`}
-                        className="btn btn-ghost btn-sm"
-                      >
-                        View
-                      </Link>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       {/* Recent Transactions */}
       <section className="space-y-3" aria-labelledby="recent-tx-heading">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -629,6 +840,49 @@ export default function DashboardPage() {
           </table>
         </div>
       </section>
+    </div>
+  );
+}
+
+function LedgerSummaryPill({
+  label,
+  value,
+  sub,
+  tone = "neutral",
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  tone?: "neutral" | "positive" | "danger" | "accent";
+}) {
+  const isAccent = tone === "accent";
+  return (
+    <div
+      className="p-3 rounded-xl border"
+      style={{
+        backgroundColor: isAccent ? "var(--accent-soft)" : "var(--bg-subtle)",
+        borderColor: isAccent ? "var(--accent)" : "var(--border-default)",
+      }}
+    >
+      <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--text-secondary)" }}>
+        {label}
+      </div>
+      <div
+        className="text-lg font-extrabold mt-0.5 tabular-nums"
+        style={{
+          color:
+            tone === "danger"
+              ? "var(--danger)"
+              : tone === "positive" || tone === "accent"
+                ? "var(--accent-text)"
+                : "var(--text-primary)",
+        }}
+      >
+        {value}
+      </div>
+      <div className="text-[11px] mt-0.5 truncate tabular-nums" style={{ color: "var(--text-secondary)" }}>
+        {sub}
+      </div>
     </div>
   );
 }
