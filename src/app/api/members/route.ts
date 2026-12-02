@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
         joiningDate: parseDateOnly(data.joiningDate),
         status: data.status,
         initialBalance: data.initialBalance,
+        previousMonthCarry: data.previousMonthCarry,
         sortOrder: nextOrder,
       },
     });
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest) {
           joiningDate: formatDateISO(member.joiningDate),
           status: member.status,
           initialBalance: toNumber(member.initialBalance),
+          previousMonthCarry: toNumber(member.previousMonthCarry),
         },
       },
       { status: 201 }

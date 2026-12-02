@@ -31,6 +31,7 @@ export interface MemberFinancialSummary {
   status: "ACTIVE" | "INACTIVE";
   sortOrder: number;
   initialBalance: number;
+  previousMonthCarry: number;
   openingBalance: number;
   grossDeposited: number;
   totalRefunded: number;
@@ -277,8 +278,10 @@ export async function getMemberFinancialSummaries(
   return members.map((m) => {
     const acc = map.get(m.id)!;
     const initPaisa = toPaisa(m.initialBalance);
+    const carryPaisa = toPaisa(m.previousMonthCarry);
     const openingPaisa =
       initPaisa +
+      carryPaisa +
       acc.beforeDeposits -
       acc.beforeRefunds -
       acc.beforeDaily -
@@ -301,6 +304,7 @@ export async function getMemberFinancialSummaries(
       status: m.status,
       sortOrder: m.sortOrder,
       initialBalance: fromPaisa(initPaisa),
+      previousMonthCarry: fromPaisa(carryPaisa),
       openingBalance: fromPaisa(openingPaisa),
       grossDeposited: fromPaisa(acc.deposits),
       totalRefunded: fromPaisa(acc.refunds),
@@ -384,7 +388,9 @@ export async function getDashboardData(scope: ResolvedScope) {
       },
       _sum: { amount: true },
     }),
-    prisma.member.aggregate({ _sum: { initialBalance: true } }),
+    prisma.member.aggregate({
+      _sum: { initialBalance: true, previousMonthCarry: true },
+    }),
     prisma.deposit.aggregate({
       where: {
         type: "DEPOSIT",
@@ -458,8 +464,12 @@ export async function getDashboardData(scope: ResolvedScope) {
   const totalExpensesPaisa = totalDailyExpensesPaisa + totalSharedExpensesPaisa;
 
   // Cumulative Mess Fund Remaining up to scope endDate (or all time)
+  const totalPreviousMonthCarryPaisa = toPaisa(
+    allInitialBalances._sum.previousMonthCarry
+  );
   const messFundRemainingPaisa =
     toPaisa(allInitialBalances._sum.initialBalance) +
+    totalPreviousMonthCarryPaisa +
     toPaisa(allDepositsInSum._sum.amount) -
     toPaisa(allRefundsOutSum._sum.amount) +
     toPaisa(allFinePaymentsSum._sum.amount) +
@@ -533,6 +543,7 @@ export async function getDashboardData(scope: ResolvedScope) {
     kpis: {
       totalMembers,
       activeMembers,
+      totalPreviousMonthCarry: fromPaisa(totalPreviousMonthCarryPaisa),
       totalDeposited: fromPaisa(totalDepositedPaisa),
       totalRefunded: fromPaisa(totalRefundedPaisa),
       totalDailyExpenses: fromPaisa(totalDailyExpensesPaisa),

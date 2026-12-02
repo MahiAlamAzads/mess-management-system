@@ -58,6 +58,7 @@ interface DashboardResponse {
     fullName: string;
     phone: string | null;
     status: "ACTIVE" | "INACTIVE";
+    previousMonthCarry: number;
     totalDeposited: number;
     totalDailySpent: number;
     totalFines: number;
@@ -446,7 +447,7 @@ export default function DashboardPage() {
               Individual Member Balances
             </h2>
             <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Formula: Opening + Deposits − Daily Spending − Outstanding Fines
+              Formula: Prev. Month Carry + Opening + Net Deposits − Daily Spending − Outstanding Fines
             </p>
           </div>
           <Link href="/members" className="btn btn-secondary btn-sm">
@@ -461,6 +462,7 @@ export default function DashboardPage() {
               <tr>
                 <th scope="col">Member</th>
                 <th scope="col">Status</th>
+                <th scope="col" className="text-right">Prev. Carry</th>
                 <th scope="col" className="text-right">Deposited</th>
                 <th scope="col" className="text-right">Daily Spent</th>
                 <th scope="col" className="text-right">Outstanding Fine</th>
@@ -471,7 +473,7 @@ export default function DashboardPage() {
             <tbody>
               {!data || data.memberSummaries.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                  <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
                     {loading ? "Loading member balances..." : "No members yet."}
                   </td>
                 </tr>
@@ -492,6 +494,21 @@ export default function DashboardPage() {
                         variant={m.status === "ACTIVE" ? "active" : "inactive"}
                         label={m.status === "ACTIVE" ? "Active" : "Inactive"}
                       />
+                    </td>
+                    <td className="text-right tabular-nums">
+                      <span
+                        className={m.previousMonthCarry !== 0 ? "font-semibold" : ""}
+                        style={{
+                          color:
+                            m.previousMonthCarry < 0
+                              ? "var(--danger)"
+                              : m.previousMonthCarry > 0
+                                ? "var(--accent-text)"
+                                : "var(--text-muted)",
+                        }}
+                      >
+                        {formatTaka(m.previousMonthCarry, { showSign: true })}
+                      </span>
                     </td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>

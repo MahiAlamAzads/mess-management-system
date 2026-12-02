@@ -153,6 +153,9 @@ export async function PATCH(
         ...(data.initialBalance !== undefined
           ? { initialBalance: data.initialBalance }
           : {}),
+        ...(data.previousMonthCarry !== undefined
+          ? { previousMonthCarry: data.previousMonthCarry }
+          : {}),
       },
     });
 
@@ -164,6 +167,7 @@ export async function PATCH(
         joiningDate: formatDateISO(updated.joiningDate),
         status: updated.status,
         initialBalance: toNumber(updated.initialBalance),
+        previousMonthCarry: toNumber(updated.previousMonthCarry),
       },
     });
   } catch (error) {

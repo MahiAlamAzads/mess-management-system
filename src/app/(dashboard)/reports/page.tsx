@@ -200,6 +200,7 @@ export default function ReportsPage() {
             <thead>
               <tr>
                 <th scope="col">Member</th>
+                <th scope="col" className="text-right">Prev. Carry</th>
                 <th scope="col" className="text-right">Opening</th>
                 <th scope="col" className="text-right">Deposits</th>
                 <th scope="col" className="text-right">Daily Spending</th>
@@ -212,7 +213,7 @@ export default function ReportsPage() {
             <tbody>
               {!report || report.memberBreakdown.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                  <td colSpan={9} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
                     {loading ? "Generating report..." : "No member records available."}
                   </td>
                 </tr>
@@ -228,6 +229,20 @@ export default function ReportsPage() {
                         {m.fullName}
                       </Link>
                     </th>
+                    <td className="text-right tabular-nums">
+                      <span
+                        style={{
+                          color:
+                            (m.previousMonthCarry ?? 0) < 0
+                              ? "var(--danger)"
+                              : (m.previousMonthCarry ?? 0) > 0
+                                ? "var(--accent-text)"
+                                : "var(--text-muted)",
+                        }}
+                      >
+                        {formatTaka(m.previousMonthCarry ?? 0, { showSign: true })}
+                      </span>
+                    </td>
                     <td className="text-right tabular-nums">{formatTaka(m.openingBalance)}</td>
                     <td className="text-right tabular-nums" style={{ color: "var(--accent-text)" }}>
                       {formatTaka(m.totalDeposited)}

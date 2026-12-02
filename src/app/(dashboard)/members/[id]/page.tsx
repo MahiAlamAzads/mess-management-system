@@ -21,6 +21,7 @@ interface MemberProfileResponse {
     joiningDate: string;
     status: "ACTIVE" | "INACTIVE";
     initialBalance: number;
+    previousMonthCarry: number;
     openingBalance: number;
     grossDeposited: number;
     totalRefunded: number;
@@ -192,9 +193,11 @@ export default function MemberProfilePage() {
               label="Available Balance"
               value={formatTaka(m.availableBalance)}
               sub={
-                m.openingBalance !== 0
-                  ? `Includes opening ${formatTaka(m.openingBalance)}`
-                  : "Current net balance"
+                m.previousMonthCarry !== 0
+                  ? `Includes prev. carry ${formatTaka(m.previousMonthCarry, { showSign: true })}`
+                  : m.openingBalance !== 0
+                    ? `Includes opening ${formatTaka(m.openingBalance, { showSign: true })}`
+                    : "Current net balance"
               }
               tone={m.availableBalance < 0 ? "danger" : "accent"}
             />
@@ -206,7 +209,9 @@ export default function MemberProfilePage() {
           >
             <div className="tabular-nums">
               <strong style={{ color: "var(--text-primary)" }}>Calculation: </strong>
-              {m.openingBalance !== 0 ? `${formatTaka(m.openingBalance)} + ` : ""}
+              {m.openingBalance !== 0
+                ? `Opening (${formatTaka(m.openingBalance, { showSign: true })}) + `
+                : ""}
               {formatTaka(m.totalDeposited)} − {formatTaka(m.totalDailySpent)} −{" "}
               {formatTaka(m.outstandingFines)} ={" "}
               <strong
@@ -218,11 +223,29 @@ export default function MemberProfilePage() {
                 {formatTaka(m.availableBalance)}
               </strong>
             </div>
-            <div>
-              Shared Mess Bills Paid by {m.fullName}:{" "}
-              <strong className="tabular-nums" style={{ color: "var(--text-primary)" }}>
-                {formatTaka(m.otherPaidByMember)}
-              </strong>
+            <div className="flex flex-wrap items-center gap-4">
+              <span>
+                Prev. Month Carry:{" "}
+                <strong
+                  className="tabular-nums"
+                  style={{
+                    color:
+                      m.previousMonthCarry < 0
+                        ? "var(--danger)"
+                        : m.previousMonthCarry > 0
+                          ? "var(--accent-text)"
+                          : "var(--text-primary)",
+                  }}
+                >
+                  {formatTaka(m.previousMonthCarry, { showSign: true })}
+                </strong>
+              </span>
+              <span>
+                Shared Mess Bills Paid by {m.fullName}:{" "}
+                <strong className="tabular-nums" style={{ color: "var(--text-primary)" }}>
+                  {formatTaka(m.otherPaidByMember)}
+                </strong>
+              </span>
             </div>
           </div>
         </section>

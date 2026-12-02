@@ -24,6 +24,7 @@ export interface ReportPayload {
   memberBreakdown: Array<{
     fullName: string;
     status: string;
+    previousMonthCarry?: number;
     openingBalance: number;
     totalDeposited: number;
     totalDailySpent: number;
@@ -226,6 +227,7 @@ export function exportReportToExcel(report: ReportPayload) {
     report.memberBreakdown.map((m) => ({
       Member: m.fullName,
       Status: m.status,
+      "Prev. Month Carry (BDT)": m.previousMonthCarry ?? 0,
       "Opening Balance (BDT)": m.openingBalance,
       "Deposited (BDT)": m.totalDeposited,
       "Daily Spent (BDT)": m.totalDailySpent,

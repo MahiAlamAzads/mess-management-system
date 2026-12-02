@@ -19,6 +19,15 @@ const nonNegativeAmountSchema = z.coerce
   .min(0, "Amount cannot be negative")
   .max(99_999_999.99, "Amount exceeds maximum allowed value");
 
+const signedAmountSchema = z.coerce
+  .number()
+  .finite("Amount must be a valid number")
+  .min(-99_999_999.99, "Amount is below minimum allowed value")
+  .max(99_999_999.99, "Amount exceeds maximum allowed value")
+  .refine((val) => Math.round(val * 100) / 100 === Number(val.toFixed(2)), {
+    message: "Amount can have at most 2 decimal places",
+  });
+
 export const paymentMethodEnum = z.enum([
   "CASH",
   "BKASH",
@@ -70,6 +79,7 @@ export const memberCreateSchema = z.object({
   joiningDate: dateStringSchema,
   status: memberStatusEnum.default("ACTIVE"),
   initialBalance: nonNegativeAmountSchema.default(0),
+  previousMonthCarry: signedAmountSchema.default(0),
 });
 
 export const memberUpdateSchema = z.object({
@@ -84,6 +94,18 @@ export const memberUpdateSchema = z.object({
   joiningDate: dateStringSchema.optional(),
   status: memberStatusEnum.optional(),
   initialBalance: nonNegativeAmountSchema.optional(),
+  previousMonthCarry: signedAmountSchema.optional(),
+});
+
+export const memberBulkCarrySchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        memberId: z.string().min(1),
+        previousMonthCarry: signedAmountSchema,
+      })
+    )
+    .min(1, "At least one member entry is required"),
 });
 
 export const memberReorderSchema = z.object({

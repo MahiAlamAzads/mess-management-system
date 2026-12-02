@@ -7,9 +7,11 @@ import {
   ArrowUp,
   ArrowUpRight,
   GripVertical,
+  History,
   Pencil,
   Phone,
   Plus,
+  Save,
   Search,
   Trash2,
   UserCheck,
@@ -19,7 +21,13 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ModalDialog } from "@/components/ModalDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import { FeedbackMessage, ToastBanner } from "@/components/ToastBanner";
-import { formatDateDisplay, formatTaka, getTodayISO } from "@/lib/money";
+import {
+  formatDateDisplay,
+  formatTaka,
+  fromPaisa,
+  getTodayISO,
+  toPaisa,
+} from "@/lib/money";
 
 interface MemberRow {
   id: string;
@@ -29,6 +37,7 @@ interface MemberRow {
   status: "ACTIVE" | "INACTIVE";
   sortOrder: number;
   initialBalance: number;
+  previousMonthCarry: number;
   totalDeposited: number;
   totalDailySpent: number;
   totalFines: number;
@@ -67,7 +76,13 @@ export default function MembersPage() {
   const [joiningDate, setJoiningDate] = useState(getTodayISO());
   const [status, setStatus] = useState<"ACTIVE" | "INACTIVE">("ACTIVE");
   const [initialBalance, setInitialBalance] = useState("0");
+  const [previousMonthCarry, setPreviousMonthCarry] = useState("0");
   const [saving, setSaving] = useState(false);
+
+  // Bulk Previous Month Carry modal
+  const [carryModalOpen, setCarryModalOpen] = useState(false);
+  const [carryInputs, setCarryInputs] = useState<Record<string, string>>({});
+  const [savingCarry, setSavingCarry] = useState(false);
 
   // Delete confirmation
   const [deletingMember, setDeletingMember] = useState<MemberRow | null>(null);
@@ -445,6 +460,7 @@ export default function MembersPage() {
     setJoiningDate(getTodayISO());
     setStatus("ACTIVE");
     setInitialBalance("0");
+    setPreviousMonthCarry("0");
     setModalOpen(true);
   };
 
@@ -455,8 +471,80 @@ export default function MembersPage() {
     setJoiningDate(m.joiningDate);
     setStatus(m.status);
     setInitialBalance(String(m.initialBalance));
+    setPreviousMonthCarry(String(m.previousMonthCarry));
     setModalOpen(true);
   };
+
+  const openCarryModal = () => {
+    const map: Record<string, string> = {};
+    for (const m of members) {
+      map[m.id] = m.previousMonthCarry === 0 ? "" : String(m.previousMonthCarry);
+    }
+    setCarryInputs(map);
+    setCarryModalOpen(true);
+  };
+
+  const handleSaveBulkCarry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCarry(true);
+    setFeedback(null);
+    try {
+      const entries: Array<{ memberId: string; previousMonthCarry: number }> = [];
+      for (const m of members) {
+        const raw = (carryInputs[m.id] ?? "").trim();
+        const num = raw === "" ? 0 : Number(raw);
+        if (!Number.isFinite(num)) {
+          setFeedback({
+            type: "error",
+            text: `Enter a valid number (+ or -) for ${m.fullName}.`,
+          });
+          return;
+        }
+        entries.push({
+          memberId: m.id,
+          previousMonthCarry: Math.round(num * 100) / 100,
+        });
+      }
+      const res = await fetch("/api/members/carry", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: json.error || "Failed to save previous month carry balances.",
+        });
+        return;
+      }
+      setCarryModalOpen(false);
+      setFeedback({
+        type: "success",
+        text: `Updated Previous Month Carry for ${json.count} members. All balances recalculated.`,
+      });
+      await loadMembers();
+    } finally {
+      setSavingCarry(false);
+    }
+  };
+
+  const carryTotals = (() => {
+    let plusPaisa = 0;
+    let minusPaisa = 0;
+    for (const m of members) {
+      const num = Number((carryInputs[m.id] ?? "").trim() || 0);
+      if (!Number.isFinite(num)) continue;
+      const p = toPaisa(num);
+      if (p > 0) plusPaisa += p;
+      else if (p < 0) minusPaisa += p;
+    }
+    return {
+      plus: fromPaisa(plusPaisa),
+      minus: fromPaisa(minusPaisa),
+      net: fromPaisa(plusPaisa + minusPaisa),
+    };
+  })();
 
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -469,6 +557,7 @@ export default function MembersPage() {
         joiningDate,
         status,
         initialBalance: Number(initialBalance || 0),
+        previousMonthCarry: Number(previousMonthCarry || 0),
       };
       const url = editingMember ? `/api/members/${editingMember.id}` : "/api/members";
       const method = editingMember ? "PATCH" : "POST";
@@ -570,10 +659,21 @@ export default function MembersPage() {
           </p>
         </div>
 
-        <button type="button" onClick={openAddModal} className="btn btn-primary">
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Add Member</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={openCarryModal}
+            disabled={members.length === 0}
+            className="btn btn-secondary"
+          >
+            <History className="w-4 h-4" aria-hidden="true" />
+            <span>Prev. Month Carry</span>
+          </button>
+          <button type="button" onClick={openAddModal} className="btn btn-primary">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Add Member</span>
+          </button>
+        </div>
       </div>
 
       <ToastBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
@@ -648,6 +748,7 @@ export default function MembersPage() {
               <th scope="col">Member</th>
               <th scope="col">Joined</th>
               <th scope="col">Status</th>
+              <th scope="col" className="text-right">Prev. Carry</th>
               <th scope="col" className="text-right">Deposited</th>
               <th scope="col" className="text-right">Daily Spent</th>
               <th scope="col" className="text-right">Fine Due</th>
@@ -658,7 +759,7 @@ export default function MembersPage() {
           <tbody>
             {members.length === 0 ? (
               <tr>
-                <td colSpan={9} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
+                <td colSpan={10} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
                   {loading ? "Loading members..." : "No members match your filter."}
                 </td>
               </tr>
@@ -774,6 +875,21 @@ export default function MembersPage() {
                         variant={m.status === "ACTIVE" ? "active" : "inactive"}
                         label={m.status === "ACTIVE" ? "Active" : "Inactive"}
                       />
+                    </td>
+                    <td className="text-right tabular-nums">
+                      <span
+                        className={m.previousMonthCarry !== 0 ? "font-semibold" : ""}
+                        style={{
+                          color:
+                            m.previousMonthCarry < 0
+                              ? "var(--danger)"
+                              : m.previousMonthCarry > 0
+                                ? "var(--accent-text)"
+                                : "var(--text-muted)",
+                        }}
+                      >
+                        {formatTaka(m.previousMonthCarry, { showSign: true })}
+                      </span>
                     </td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
@@ -922,23 +1038,44 @@ export default function MembersPage() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="member-initial-balance" className="block text-sm font-semibold">
-              Initial Balance (৳, optional)
-            </label>
-            <input
-              id="member-initial-balance"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              value={initialBalance}
-              onChange={(e) => setInitialBalance(e.target.value)}
-              className="w-full tabular-nums"
-            />
-            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-              Carry-forward opening credit when the member joins the mess.
-            </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label htmlFor="member-prev-carry" className="block text-sm font-semibold">
+                Previous Month Carry (৳)
+              </label>
+              <input
+                id="member-prev-carry"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                value={previousMonthCarry}
+                onChange={(e) => setPreviousMonthCarry(e.target.value)}
+                placeholder="e.g., 500 or -300"
+                className="w-full tabular-nums"
+              />
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Positive (+) = last month advance · Negative (−) = last month due.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="member-initial-balance" className="block text-sm font-semibold">
+                Initial Balance (৳, optional)
+              </label>
+              <input
+                id="member-initial-balance"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={initialBalance}
+                onChange={(e) => setInitialBalance(e.target.value)}
+                className="w-full tabular-nums"
+              />
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Opening credit when joining.
+              </p>
+            </div>
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
@@ -955,6 +1092,111 @@ export default function MembersPage() {
                 : editingMember
                   ? "Save Changes"
                   : "Add Member"}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Bulk Previous Month Carry Modal */}
+      <ModalDialog
+        open={carryModalOpen}
+        onClose={() => setCarryModalOpen(false)}
+        title="Previous Month Carry-Forward (আগের মাসের হিসাব)"
+        description="Enter positive (+) for advance balance or negative (−) for due from last month. Leave blank for ৳0."
+        maxWidthClass="max-w-2xl"
+      >
+        <form onSubmit={handleSaveBulkCarry} className="space-y-4">
+          <div
+            className="grid grid-cols-3 gap-2 p-3 rounded-xl border text-center text-xs"
+            style={{
+              backgroundColor: "var(--bg-subtle)",
+              borderColor: "var(--border-default)",
+            }}
+          >
+            <div>
+              <div style={{ color: "var(--text-secondary)" }}>Total Plus (+)</div>
+              <div className="text-sm font-extrabold tabular-nums" style={{ color: "var(--accent-text)" }}>
+                {formatTaka(carryTotals.plus, { showSign: true })}
+              </div>
+            </div>
+            <div>
+              <div style={{ color: "var(--text-secondary)" }}>Total Minus (−)</div>
+              <div className="text-sm font-extrabold tabular-nums" style={{ color: "var(--danger)" }}>
+                {formatTaka(carryTotals.minus)}
+              </div>
+            </div>
+            <div>
+              <div style={{ color: "var(--text-secondary)" }}>Net Carry</div>
+              <div className="text-sm font-extrabold tabular-nums">
+                {formatTaka(carryTotals.net, { showSign: true })}
+              </div>
+            </div>
+          </div>
+
+          <div className="max-h-[50vh] overflow-y-auto pr-1 space-y-2">
+            {members.map((m, idx) => {
+              const inputId = `carry-bulk-${m.id}`;
+              const val = carryInputs[m.id] ?? "";
+              const numVal = Number(val || 0);
+              return (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor:
+                      numVal < 0
+                        ? "var(--danger-border)"
+                        : numVal > 0
+                          ? "var(--accent)"
+                          : "var(--border-default)",
+                  }}
+                >
+                  <label htmlFor={inputId} className="text-sm font-semibold truncate flex-1">
+                    <span className="text-xs mr-2 tabular-nums" style={{ color: "var(--text-muted)" }}>
+                      #{idx + 1}
+                    </span>
+                    {m.fullName}
+                  </label>
+                  <div className="relative w-36 shrink-0">
+                    <span
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold pointer-events-none"
+                      style={{ color: "var(--text-secondary)" }}
+                      aria-hidden="true"
+                    >
+                      ৳
+                    </span>
+                    <input
+                      id={inputId}
+                      type="number"
+                      step="0.01"
+                      placeholder="0"
+                      value={val}
+                      onChange={(e) =>
+                        setCarryInputs((prev) => ({
+                          ...prev,
+                          [m.id]: e.target.value,
+                        }))
+                      }
+                      className="w-full !pl-7 !min-h-[38px] !py-1.5 text-sm font-semibold tabular-nums"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setCarryModalOpen(false)}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={savingCarry} className="btn btn-primary">
+              <Save className="w-4 h-4" aria-hidden="true" />
+              <span>{savingCarry ? "Saving..." : "Save All Carry Balances"}</span>
             </button>
           </div>
         </form>

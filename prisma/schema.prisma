@@ -78,15 +78,16 @@ model MessPeriod {
 }
 
 model Member {
-  id             String       @id @default(cuid())
-  fullName       String
-  phone          String?
-  joiningDate    DateTime     @db.Date
-  status         MemberStatus @default(ACTIVE)
-  initialBalance Decimal      @default(0) @db.Decimal(12, 2)
-  sortOrder      Int          @default(0)
-  createdAt      DateTime     @default(now()) @db.Timestamptz
-  updatedAt      DateTime     @updatedAt @db.Timestamptz
+  id                 String       @id @default(cuid())
+  fullName           String
+  phone              String?
+  joiningDate        DateTime     @db.Date
+  status             MemberStatus @default(ACTIVE)
+  initialBalance     Decimal      @default(0) @db.Decimal(12, 2)
+  previousMonthCarry Decimal      @default(0) @db.Decimal(12, 2)
+  sortOrder          Int          @default(0)
+  createdAt          DateTime     @default(now()) @db.Timestamptz
+  updatedAt          DateTime     @updatedAt @db.Timestamptz
 
   dailyExpenses      DailyExpense[]
   deposits           Deposit[]
