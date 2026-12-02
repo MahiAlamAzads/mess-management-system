@@ -1,0 +1,125 @@
+name: Deploy Mess Management System to VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-mess-management
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build Next.js standalone production bundle
+        run: npm run build
+
+      - name: Package standalone release artifact
+        run: |
+          rm -rf release_stage release.tar.gz
+          mkdir -p release_stage
+          cp -r .next/standalone/. release_stage/
+          mkdir -p release_stage/.next/static
+          cp -r .next/static/. release_stage/.next/static/
+          if [ -d public ]; then cp -r public release_stage/public; fi
+          cp -r prisma release_stage/prisma
+          tar -czf release.tar.gz -C release_stage .
+          ls -lh release.tar.gz
+
+      - name: Configure SSH client
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.VPS_PORT || '22' }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload release bundle to isolated VPS directory
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${{ secrets.VPS_PORT || '22' }}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "mkdir -p /var/www/mess-management/releases"
+          scp -i ~/.ssh/deploy_key -P "${{ secrets.VPS_PORT || '22' }}" \
+            release.tar.gz "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/var/www/mess-management/releases/release.tar.gz"
+
+      - name: Activate release, sync schema, and reload PM2 app (mess-web only)
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${{ secrets.VPS_PORT || '22' }}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" 'bash -s' <<'EOF'
+          set -euo pipefail
+
+          BASE_DIR="/var/www/mess-management"
+          STAGE_DIR="$BASE_DIR/app_next"
+          APP_DIR="$BASE_DIR/app"
+          PREV_DIR="$BASE_DIR/app_prev"
+
+          if [ ! -f "$BASE_DIR/.env" ]; then
+            echo "ERROR: $BASE_DIR/.env is missing!"
+            exit 1
+          fi
+
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          tar -xzf "$BASE_DIR/releases/release.tar.gz" -C "$STAGE_DIR"
+          ln -sf "$BASE_DIR/.env" "$STAGE_DIR/.env"
+
+          # Load environment variables safely
+          set -a
+          source "$BASE_DIR/.env"
+          set +a
+
+          # Strictly additive schema sync (never reset or drop existing data)
+          cd "$STAGE_DIR"
+          npx --yes prisma@6.16.3 db push --skip-generate
+
+          # Idempotent admin & default period bootstrap (no-op if already initialized)
+          node prisma/seed-prod.mjs
+
+          # Atomic directory swap
+          rm -rf "$PREV_DIR"
+          if [ -d "$APP_DIR" ]; then
+            mv "$APP_DIR" "$PREV_DIR"
+          fi
+          mv "$STAGE_DIR" "$APP_DIR"
+
+          # Start or reload ONLY mess-web on dedicated port 3010 (never touches other PM2 apps)
+          cd "$APP_DIR"
+          if pm2 describe mess-web >/dev/null 2>&1; then
+            pm2 delete mess-web
+          fi
+          PORT="${PORT:-3010}" HOSTNAME="0.0.0.0" NODE_ENV="production" \
+            pm2 start server.js --name mess-web --cwd "$APP_DIR" --max-memory-restart 250M --update-env
+          pm2 save
+
+          # Verify health endpoint
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS "http://127.0.0.1:${PORT:-3010}/api/health" | grep -q '"database":"connected"'; then
+              echo "Health check passed on port ${PORT:-3010}!"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "ERROR: mess-web failed health check!"
+          pm2 logs mess-web --lines 40 --nostream
+          exit 1
+          EOF

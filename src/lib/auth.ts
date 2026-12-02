@@ -38,13 +38,17 @@ export async function getSession(): Promise<SessionPayload | null> {
   return verifySessionToken(token);
 }
 
+function useSecureCookie(): boolean {
+  return process.env.COOKIE_SECURE === "true";
+}
+
 export async function setSessionCookie(user: Omit<SessionPayload, "exp">) {
   const token = await createSessionToken(user);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: useSecureCookie(),
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
@@ -55,7 +59,7 @@ export async function clearSessionCookie() {
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: useSecureCookie(),
     path: "/",
     maxAge: 0,
   });
