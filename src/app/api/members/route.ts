@@ -21,6 +21,9 @@ export async function GET(request: NextRequest) {
     });
 
     let summaries = await getMemberFinancialSummaries(scope);
+    const periods = await prisma.messPeriod.findMany({
+      orderBy: { startDate: "desc" },
+    });
 
     const status = sp.get("status");
     if (status === "ACTIVE" || status === "INACTIVE") {
@@ -36,7 +39,17 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ members: summaries, scope });
+    return NextResponse.json({
+      members: summaries,
+      scope,
+      periods: periods.map((p) => ({
+        id: p.id,
+        name: p.name,
+        startDate: formatDateISO(p.startDate),
+        endDate: formatDateISO(p.endDate),
+        isActive: p.isActive,
+      })),
+    });
   } catch (error) {
     return handleApiError(error, "Failed to load members.");
   }

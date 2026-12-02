@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
+import { formatTaka, fromPaisa, toPaisa } from "./money";
 
 export interface ReportPayload {
   scope: {
@@ -77,123 +77,656 @@ export interface ReportPayload {
   };
 }
 
-function bdt(amount: number): string {
-  const abs = Math.abs(amount);
-  const formatted = new Intl.NumberFormat("en-IN", {
-    minimumFractionDigits: abs % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(abs);
-  return amount < 0 ? `-BDT ${formatted}` : `BDT ${formatted}`;
+export interface MemberExportRow {
+  fullName: string;
+  phone?: string | null;
+  joiningDate?: string;
+  status: string;
+  previousMonthCarry: number;
+  totalDeposited: number;
+  totalDailySpent: number;
+  unpaidFinesInScope?: number;
+  totalExpense?: number;
+  outstandingFines: number;
+  availableBalance: number;
+}
+
+interface PdfColumn {
+  label: string;
+  widthRatio: number;
+  align?: "left" | "right" | "center";
+}
+
+interface PdfCell {
+  text: string;
+  color?: string;
+  bold?: boolean;
+}
+
+interface PdfSummaryCard {
+  label: string;
+  value: string;
+  color?: string;
+}
+
+interface BanglaPdfTableConfig {
+  filename: string;
+  title: string;
+  subtitle: string;
+  summaryCards: PdfSummaryCard[];
+  columns: PdfColumn[];
+  rows: PdfCell[][];
+  footerRow?: PdfCell[];
 }
 
 function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "report"
+  );
 }
 
-export function exportReportToPDF(report: ReportPayload) {
+function resolveCanvasFontFamily(): string {
+  if (typeof window === "undefined") {
+    return `"Noto Sans Bengali", "Segoe UI", sans-serif`;
+  }
+  const htmlStyle = window.getComputedStyle(document.documentElement);
+  const bodyFont = window.getComputedStyle(document.body).fontFamily;
+  const bengaliVar = htmlStyle.getPropertyValue("--font-bengali").trim();
+  const sansVar = htmlStyle.getPropertyValue("--font-sans").trim();
+  return [sansVar, bengaliVar, bodyFont, "Noto Sans Bengali", "Segoe UI", "sans-serif"]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function truncateText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let clipped = text;
+  while (clipped.length > 1 && ctx.measureText(clipped + "…").width > maxWidth) {
+    clipped = clipped.slice(0, -1);
+  }
+  return clipped + "…";
+}
+
+/**
+ * Renders a crisp high-DPI multi-page A4 PDF using the browser's native
+ * HarfBuzz / DirectWrite / CoreText complex-script text shaper via Canvas2D,
+ * guaranteeing 100% accurate Bangla (যুক্তবর্ণ, ি-কার, ৳) rendering with
+ * instant one-click PDF download.
+ */
+async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void> {
+  if (typeof document !== "undefined" && "fonts" in document) {
+    await document.fonts.ready;
+  }
+
+  const fontFamily = resolveCanvasFontFamily();
+
+  // A4 portrait in points (595.28 x 841.89) rendered at 2.5x retina scale
+  const PAGE_W = 595.28;
+  const PAGE_H = 841.89;
+  const SCALE = 2.5;
+  const MARGIN_X = 28;
+  const MARGIN_TOP = 30;
+  const MARGIN_BOTTOM = 32;
+  const CONTENT_W = PAGE_W - MARGIN_X * 2;
+  const ROW_H = 22;
+  const HEADER_ROW_H = 25;
+
+  const colWidths = config.columns.map((c) => c.widthRatio * CONTENT_W);
+  const colXs: number[] = [];
+  let cursorX = MARGIN_X;
+  for (const w of colWidths) {
+    colXs.push(cursorX);
+    cursorX += w;
+  }
+
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+
+  // Measure how many rows fit on page 1 vs subsequent pages
+  const summaryBlockH = config.summaryCards.length > 0 ? 54 : 0;
+  const firstPageTableStart = MARGIN_TOP + 54 + summaryBlockH + 8;
+  const nextPageTableStart = MARGIN_TOP + 26;
+
+  const usableFirst = PAGE_H - MARGIN_BOTTOM - firstPageTableStart - HEADER_ROW_H;
+  const usableNext = PAGE_H - MARGIN_BOTTOM - nextPageTableStart - HEADER_ROW_H;
+
+  const rowsPerFirst = Math.max(1, Math.floor(usableFirst / ROW_H));
+  const rowsPerNext = Math.max(1, Math.floor(usableNext / ROW_H));
+
+  // Paginate rows (reserve space for footerRow on the final page)
+  const totalDataRows = config.rows.length;
+  const hasFooter = Boolean(config.footerRow);
+  const pages: Array<{ startIdx: number; endIdx: number; includeFooter: boolean }> = [];
+
+  if (totalDataRows === 0) {
+    pages.push({ startIdx: 0, endIdx: 0, includeFooter: hasFooter });
+  } else {
+    let idx = 0;
+    while (idx < totalDataRows) {
+      const isFirst = pages.length === 0;
+      const cap = isFirst ? rowsPerFirst : rowsPerNext;
+      const remaining = totalDataRows - idx;
+      if (remaining < cap || (remaining === cap && !hasFooter)) {
+        pages.push({
+          startIdx: idx,
+          endIdx: totalDataRows,
+          includeFooter: hasFooter,
+        });
+        idx = totalDataRows;
+      } else if (remaining === cap && hasFooter) {
+        // Leave room for footer by moving last row + footer to next page if needed
+        const take = Math.max(1, cap - 1);
+        pages.push({ startIdx: idx, endIdx: idx + take, includeFooter: false });
+        idx += take;
+      } else {
+        pages.push({ startIdx: idx, endIdx: idx + cap, includeFooter: false });
+        idx += cap;
+      }
+    }
+  }
+
+  const drawRowCells = (
+    ctx: CanvasRenderingContext2D,
+    cells: PdfCell[],
+    y: number,
+    height: number,
+    defaultFontSize: number,
+    isBoldRow = false
+  ) => {
+    ctx.textBaseline = "middle";
+    const midY = y + height / 2;
+
+    for (let c = 0; c < config.columns.length; c++) {
+      const col = config.columns[c];
+      const cell = cells[c] ?? { text: "" };
+      const x = colXs[c];
+      const w = colWidths[c];
+      const pad = 6;
+      const weight = isBoldRow || cell.bold ? "700" : "400";
+      ctx.font = `${weight} ${defaultFontSize}px ${fontFamily}`;
+      ctx.fillStyle = cell.color || "#0f172a";
+
+      const display = truncateText(ctx, cell.text, w - pad * 2);
+      if (col.align === "right") {
+        ctx.textAlign = "right";
+        ctx.fillText(display, x + w - pad, midY);
+      } else if (col.align === "center") {
+        ctx.textAlign = "center";
+        ctx.fillText(display, x + w / 2, midY);
+      } else {
+        ctx.textAlign = "left";
+        ctx.fillText(display, x + pad, midY);
+      }
+    }
+  };
+
+  const generatedAt = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Dhaka",
+  }).format(new Date());
+
+  for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+    const pageInfo = pages[pIdx];
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(PAGE_W * SCALE);
+    canvas.height = Math.round(PAGE_H * SCALE);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Unable to initialize canvas for PDF rendering.");
+
+    ctx.scale(SCALE, SCALE);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+    let y = MARGIN_TOP;
+
+    if (pIdx === 0) {
+      // Title Banner
+      ctx.fillStyle = "#047857";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = `700 17px ${fontFamily}`;
+      ctx.fillText(config.title, MARGIN_X, y);
+
+      ctx.fillStyle = "#475569";
+      ctx.font = `400 9.5px ${fontFamily}`;
+      ctx.fillText(config.subtitle, MARGIN_X, y + 22);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#64748b";
+      ctx.font = `400 8.5px ${fontFamily}`;
+      ctx.fillText(`Generated: ${generatedAt}`, PAGE_W - MARGIN_X, y + 4);
+      ctx.textAlign = "left";
+
+      // Divider
+      ctx.strokeStyle = "#d8e0ea";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(MARGIN_X, y + 42);
+      ctx.lineTo(PAGE_W - MARGIN_X, y + 42);
+      ctx.stroke();
+
+      y += 50;
+
+      // Summary Strip
+      if (config.summaryCards.length > 0) {
+        const gap = 8;
+        const count = config.summaryCards.length;
+        const cardW = (CONTENT_W - gap * (count - 1)) / count;
+        const cardH = 44;
+
+        for (let i = 0; i < count; i++) {
+          const card = config.summaryCards[i];
+          const cx = MARGIN_X + i * (cardW + gap);
+          ctx.fillStyle = "#f8fafc";
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.roundRect(cx, y, cardW, cardH, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillStyle = "#475569";
+          ctx.font = `600 7.5px ${fontFamily}`;
+          ctx.fillText(truncateText(ctx, card.label.toUpperCase(), cardW - 12), cx + 7, y + 7);
+
+          ctx.fillStyle = card.color || "#0f172a";
+          ctx.font = `700 11.5px ${fontFamily}`;
+          ctx.fillText(truncateText(ctx, card.value, cardW - 12), cx + 7, y + 21);
+        }
+
+        y += cardH + 12;
+      }
+    } else {
+      ctx.fillStyle = "#475569";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = `600 9.5px ${fontFamily}`;
+      ctx.fillText(`${config.title} (continued)`, MARGIN_X, y);
+      y += 22;
+    }
+
+    // Table Header Row
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(MARGIN_X, y, CONTENT_W, HEADER_ROW_H);
+    drawRowCells(
+      ctx,
+      config.columns.map((c) => ({ text: c.label, color: "#ffffff", bold: true })),
+      y,
+      HEADER_ROW_H,
+      8.5,
+      true
+    );
+    y += HEADER_ROW_H;
+
+    // Data Rows
+    const slice = config.rows.slice(pageInfo.startIdx, pageInfo.endIdx);
+    if (slice.length === 0 && pIdx === 0) {
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `400 10px ${fontFamily}`;
+      ctx.fillText("No records to display.", MARGIN_X + CONTENT_W / 2, y + 24);
+      y += 48;
+    } else {
+      for (let r = 0; r < slice.length; r++) {
+        if (r % 2 === 1) {
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(MARGIN_X, y, CONTENT_W, ROW_H);
+        }
+        drawRowCells(ctx, slice[r], y, ROW_H, 9, false);
+
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(MARGIN_X, y + ROW_H);
+        ctx.lineTo(MARGIN_X + CONTENT_W, y + ROW_H);
+        ctx.stroke();
+
+        y += ROW_H;
+      }
+    }
+
+    // Footer Grand Total Row
+    if (pageInfo.includeFooter && config.footerRow) {
+      ctx.fillStyle = "#ecfdf5";
+      ctx.fillRect(MARGIN_X, y, CONTENT_W, HEADER_ROW_H);
+      ctx.strokeStyle = "#047857";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(MARGIN_X, y);
+      ctx.lineTo(MARGIN_X + CONTENT_W, y);
+      ctx.stroke();
+
+      drawRowCells(ctx, config.footerRow, y, HEADER_ROW_H, 9.2, true);
+    }
+
+    // Page Footer
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = `400 8px ${fontFamily}`;
+    ctx.textBaseline = "bottom";
+    ctx.textAlign = "left";
+    ctx.fillText("MessKhata · Mess Management System", MARGIN_X, PAGE_H - 12);
+    ctx.textAlign = "right";
+    ctx.fillText(`Page ${pIdx + 1} of ${pages.length}`, PAGE_W - MARGIN_X, PAGE_H - 12);
+
+    if (pIdx > 0) doc.addPage();
+    doc.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, PAGE_W, PAGE_H);
+  }
+
+  doc.save(config.filename);
+}
+
+export async function exportMembersToPDF(
+  members: MemberExportRow[],
+  meta: { scopeLabel: string; filterSummary: string }
+): Promise<void> {
+  let carryPaisa = 0;
+  let depPaisa = 0;
+  let expPaisa = 0;
+  let finePaisa = 0;
+  let balPaisa = 0;
+
+  for (const m of members) {
+    carryPaisa += toPaisa(m.previousMonthCarry);
+    depPaisa += toPaisa(m.totalDeposited);
+    expPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
+    finePaisa += toPaisa(m.outstandingFines);
+    balPaisa += toPaisa(m.availableBalance);
+  }
+
+  await renderBanglaTablePDF({
+    filename: `mess-members-${slugify(meta.scopeLabel)}.pdf`,
+    title: "MessKhata — Member Financial Ledger",
+    subtitle: `Period: ${meta.scopeLabel} · ${meta.filterSummary} (${members.length} members)`,
+    summaryCards: [
+      {
+        label: "Prev. Carry",
+        value: formatTaka(fromPaisa(carryPaisa), { showSign: true }),
+        color: carryPaisa < 0 ? "#b91c1c" : carryPaisa > 0 ? "#047857" : "#0f172a",
+      },
+      {
+        label: "Deposited",
+        value: formatTaka(fromPaisa(depPaisa)),
+        color: "#047857",
+      },
+      {
+        label: "Total Expense",
+        value: formatTaka(fromPaisa(expPaisa)),
+      },
+      {
+        label: "Fine Due",
+        value: formatTaka(fromPaisa(finePaisa)),
+        color: finePaisa > 0 ? "#b91c1c" : "#0f172a",
+      },
+      {
+        label: "Available Balance",
+        value: formatTaka(fromPaisa(balPaisa)),
+        color: balPaisa < 0 ? "#b91c1c" : "#047857",
+      },
+    ],
+    columns: [
+      { label: "#", widthRatio: 0.06, align: "center" },
+      { label: "Member (সদস্য)", widthRatio: 0.25, align: "left" },
+      { label: "Status", widthRatio: 0.09, align: "center" },
+      { label: "Prev. Carry", widthRatio: 0.12, align: "right" },
+      { label: "Deposited", widthRatio: 0.12, align: "right" },
+      { label: "Expense", widthRatio: 0.12, align: "right" },
+      { label: "Fine Due", widthRatio: 0.10, align: "right" },
+      { label: "Balance", widthRatio: 0.14, align: "right" },
+    ],
+    rows: members.map((m, idx) => {
+      const exp = m.totalExpense ?? m.totalDailySpent;
+      return [
+        { text: `${idx + 1}`, color: "#64748b" },
+        { text: m.fullName, bold: true },
+        {
+          text: m.status === "ACTIVE" ? "Active" : "Inactive",
+          color: m.status === "ACTIVE" ? "#047857" : "#64748b",
+        },
+        {
+          text: formatTaka(m.previousMonthCarry, { showSign: true }),
+          color:
+            m.previousMonthCarry < 0
+              ? "#b91c1c"
+              : m.previousMonthCarry > 0
+                ? "#047857"
+                : "#64748b",
+        },
+        { text: formatTaka(m.totalDeposited) },
+        { text: formatTaka(exp) },
+        {
+          text: formatTaka(m.outstandingFines),
+          color: m.outstandingFines > 0 ? "#b91c1c" : "#64748b",
+        },
+        {
+          text: formatTaka(m.availableBalance),
+          color: m.availableBalance < 0 ? "#b91c1c" : "#047857",
+          bold: true,
+        },
+      ];
+    }),
+    footerRow: [
+      { text: "" },
+      { text: `Total (${members.length})`, bold: true },
+      { text: "" },
+      {
+        text: formatTaka(fromPaisa(carryPaisa), { showSign: true }),
+        color: carryPaisa < 0 ? "#b91c1c" : "#047857",
+      },
+      { text: formatTaka(fromPaisa(depPaisa)), color: "#047857" },
+      { text: formatTaka(fromPaisa(expPaisa)) },
+      {
+        text: formatTaka(fromPaisa(finePaisa)),
+        color: finePaisa > 0 ? "#b91c1c" : "#0f172a",
+      },
+      {
+        text: formatTaka(fromPaisa(balPaisa)),
+        color: balPaisa < 0 ? "#b91c1c" : "#047857",
+      },
+    ],
+  });
+}
+
+export function exportMembersToExcel(
+  members: MemberExportRow[],
+  meta: { scopeLabel: string; filterSummary: string }
+): void {
+  const wb = XLSX.utils.book_new();
+
+  let carryPaisa = 0;
+  let depPaisa = 0;
+  let dailyPaisa = 0;
+  let unpaidFinePaisa = 0;
+  let expPaisa = 0;
+  let fineDuePaisa = 0;
+  let balPaisa = 0;
+
+  const rows = members.map((m, idx) => {
+    const unpaidInScope = m.unpaidFinesInScope ?? 0;
+    const totalExp = m.totalExpense ?? m.totalDailySpent;
+    carryPaisa += toPaisa(m.previousMonthCarry);
+    depPaisa += toPaisa(m.totalDeposited);
+    dailyPaisa += toPaisa(m.totalDailySpent);
+    unpaidFinePaisa += toPaisa(unpaidInScope);
+    expPaisa += toPaisa(totalExp);
+    fineDuePaisa += toPaisa(m.outstandingFines);
+    balPaisa += toPaisa(m.availableBalance);
+
+    return {
+      "#": idx + 1,
+      "Member (সদস্য)": m.fullName,
+      Phone: m.phone ?? "",
+      Status: m.status,
+      "Prev. Carry (৳)": m.previousMonthCarry,
+      "Deposited (৳)": m.totalDeposited,
+      "Daily Spent (৳)": m.totalDailySpent,
+      "Unpaid Fine in Expense (৳)": unpaidInScope,
+      "Total Expense (৳)": totalExp,
+      "Fine Due (৳)": m.outstandingFines,
+      "Available Balance (৳)": m.availableBalance,
+    };
+  });
+
+  rows.push({
+    "#": members.length,
+    "Member (সদস্য)": "TOTAL (মোট)",
+    Phone: "",
+    Status: "",
+    "Prev. Carry (৳)": fromPaisa(carryPaisa),
+    "Deposited (৳)": fromPaisa(depPaisa),
+    "Daily Spent (৳)": fromPaisa(dailyPaisa),
+    "Unpaid Fine in Expense (৳)": fromPaisa(unpaidFinePaisa),
+    "Total Expense (৳)": fromPaisa(expPaisa),
+    "Fine Due (৳)": fromPaisa(fineDuePaisa),
+    "Available Balance (৳)": fromPaisa(balPaisa),
+  });
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws["!cols"] = [
+    { wch: 5 },
+    { wch: 24 },
+    { wch: 15 },
+    { wch: 10 },
+    { wch: 15 },
+    { wch: 15 },
+    { wch: 15 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 13 },
+    { wch: 18 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, "Members Ledger");
+
+  const metaSheet = XLSX.utils.aoa_to_sheet([
+    ["MessKhata — Member Financial Ledger"],
+    ["Period", meta.scopeLabel],
+    ["Filter", meta.filterSummary],
+    ["Exported Members", members.length],
+    ["Total Prev. Carry (৳)", fromPaisa(carryPaisa)],
+    ["Total Deposited (৳)", fromPaisa(depPaisa)],
+    ["Total Expense (৳)", fromPaisa(expPaisa)],
+    ["Total Fine Due (৳)", fromPaisa(fineDuePaisa)],
+    ["Total Available Balance (৳)", fromPaisa(balPaisa)],
+  ]);
+  metaSheet["!cols"] = [{ wch: 26 }, { wch: 36 }];
+  XLSX.utils.book_append_sheet(wb, metaSheet, "Summary");
+
+  XLSX.writeFile(wb, `mess-members-${slugify(meta.scopeLabel)}.xlsx`);
+}
+
+export async function exportReportToPDF(report: ReportPayload): Promise<void> {
   const dateRange =
     report.scope.startISO && report.scope.endISO
       ? `${report.scope.startISO} to ${report.scope.endISO}`
       : "All Time";
 
-  // Header
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.setTextColor(4, 120, 87);
-  doc.text("MessKhata — Monthly Financial Report", 40, 48);
+  let carryPaisa = 0;
+  let depPaisa = 0;
+  let expPaisa = 0;
+  let finePaisa = 0;
+  let balPaisa = 0;
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(71, 85, 105);
-  doc.text(`Period: ${report.scope.label} (${dateRange})`, 40, 66);
-  doc.text(`Generated: ${new Date().toLocaleString("en-GB")}`, 40, 80);
-
-  // Summary Table
-  autoTable(doc, {
-    startY: 96,
-    head: [["Metric", "Amount (BDT)"]],
-    body: [
-      ["Active / Total Members", `${report.summary.activeMembers} / ${report.summary.totalMembers}`],
-      ["Net Member Deposits", bdt(report.summary.totalDeposited)],
-      ["Total Deposit Refunds", bdt(report.summary.totalRefunded ?? 0)],
-      ["Total Daily Member Spending", bdt(report.summary.totalDailyExpenses)],
-      ["Total Shared Mess Expenses", bdt(report.summary.totalSharedExpenses)],
-      ["Unpaid Fines Added to Expenses", bdt(report.summary.totalUnpaidFines ?? 0)],
-      ["Total Combined Expenses", bdt(report.summary.totalExpenses)],
-      ["Total Other Income", bdt(report.summary.totalOtherIncome)],
-      ["Total Fines Assigned", bdt(report.summary.totalFinesAssigned)],
-      ["Total Fines Collected", bdt(report.summary.totalFinesCollected)],
-      ["Remaining Mess Fund", bdt(report.summary.totalMoneyRemaining)],
-    ],
-    theme: "grid",
-    headStyles: { fillColor: [4, 120, 87], textColor: 255 },
-    styles: { fontSize: 9, cellPadding: 5 },
-    columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
-  });
-
-  const lastY1 = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 280;
-
-  // Member Breakdown
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.setTextColor(15, 23, 42);
-  doc.text("Member-Wise Financial Ledger", 40, lastY1 + 26);
-
-  autoTable(doc, {
-    startY: lastY1 + 36,
-    head: [
-      [
-        "Member",
-        "Opening",
-        "Deposited",
-        "Daily Spent",
-        "Fines Due",
-        "Balance",
-      ],
-    ],
-    body: report.memberBreakdown.map((m) => [
-      m.fullName,
-      bdt(m.openingBalance),
-      bdt(m.totalDeposited),
-      bdt(m.totalExpense ?? m.totalDailySpent),
-      bdt(m.outstandingFines),
-      bdt(m.availableBalance),
-    ]),
-    theme: "striped",
-    headStyles: { fillColor: [15, 23, 42], textColor: 255 },
-    styles: { fontSize: 8.5, cellPadding: 4.5 },
-    columnStyles: {
-      1: { halign: "right" },
-      2: { halign: "right" },
-      3: { halign: "right" },
-      4: { halign: "right" },
-      5: { halign: "right", fontStyle: "bold" },
-    },
-  });
-
-  const lastY2 = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 450;
-
-  if (report.sharedByCategory.length > 0) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.text("Shared Expenses by Category", 40, lastY2 + 26);
-
-    autoTable(doc, {
-      startY: lastY2 + 36,
-      head: [["Category", "Total Amount"]],
-      body: report.sharedByCategory.map((c) => [c.label, bdt(c.amount)]),
-      theme: "grid",
-      headStyles: { fillColor: [51, 65, 85], textColor: 255 },
-      styles: { fontSize: 8.5, cellPadding: 4.5 },
-      columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
-    });
+  for (const m of report.memberBreakdown) {
+    carryPaisa += toPaisa(m.previousMonthCarry ?? 0);
+    depPaisa += toPaisa(m.totalDeposited);
+    expPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
+    finePaisa += toPaisa(m.outstandingFines);
+    balPaisa += toPaisa(m.availableBalance);
   }
 
-  doc.save(`mess-report-${slugify(report.scope.label)}.pdf`);
+  await renderBanglaTablePDF({
+    filename: `mess-report-${slugify(report.scope.label)}.pdf`,
+    title: "MessKhata — Monthly Financial Report",
+    subtitle: `Period: ${report.scope.label} (${dateRange}) · Active Members: ${report.summary.activeMembers}/${report.summary.totalMembers}`,
+    summaryCards: [
+      {
+        label: "Net Deposits",
+        value: formatTaka(report.summary.totalDeposited),
+        color: "#047857",
+      },
+      {
+        label: "Total Expenses",
+        value: formatTaka(report.summary.totalExpenses),
+      },
+      {
+        label: "Shared Bills",
+        value: formatTaka(report.summary.totalSharedExpenses),
+      },
+      {
+        label: "Fines Collected",
+        value: formatTaka(report.summary.totalFinesCollected),
+      },
+      {
+        label: "Mess Fund Left",
+        value: formatTaka(report.summary.totalMoneyRemaining),
+        color: report.summary.totalMoneyRemaining < 0 ? "#b91c1c" : "#047857",
+      },
+    ],
+    columns: [
+      { label: "#", widthRatio: 0.06, align: "center" },
+      { label: "Member (সদস্য)", widthRatio: 0.26, align: "left" },
+      { label: "Prev. Carry", widthRatio: 0.13, align: "right" },
+      { label: "Deposited", widthRatio: 0.13, align: "right" },
+      { label: "Total Expense", widthRatio: 0.14, align: "right" },
+      { label: "Fine Due", widthRatio: 0.12, align: "right" },
+      { label: "Balance", widthRatio: 0.16, align: "right" },
+    ],
+    rows: report.memberBreakdown.map((m, idx) => [
+      { text: `${idx + 1}`, color: "#64748b" },
+      { text: m.fullName, bold: true },
+      {
+        text: formatTaka(m.previousMonthCarry ?? 0, { showSign: true }),
+        color:
+          (m.previousMonthCarry ?? 0) < 0
+            ? "#b91c1c"
+            : (m.previousMonthCarry ?? 0) > 0
+              ? "#047857"
+              : "#64748b",
+      },
+      { text: formatTaka(m.totalDeposited) },
+      { text: formatTaka(m.totalExpense ?? m.totalDailySpent) },
+      {
+        text: formatTaka(m.outstandingFines),
+        color: m.outstandingFines > 0 ? "#b91c1c" : "#64748b",
+      },
+      {
+        text: formatTaka(m.availableBalance),
+        color: m.availableBalance < 0 ? "#b91c1c" : "#047857",
+        bold: true,
+      },
+    ]),
+    footerRow: [
+      { text: "" },
+      { text: `Total (${report.memberBreakdown.length})`, bold: true },
+      {
+        text: formatTaka(fromPaisa(carryPaisa), { showSign: true }),
+        color: carryPaisa < 0 ? "#b91c1c" : "#047857",
+      },
+      { text: formatTaka(fromPaisa(depPaisa)), color: "#047857" },
+      { text: formatTaka(fromPaisa(expPaisa)) },
+      {
+        text: formatTaka(fromPaisa(finePaisa)),
+        color: finePaisa > 0 ? "#b91c1c" : "#0f172a",
+      },
+      {
+        text: formatTaka(fromPaisa(balPaisa)),
+        color: balPaisa < 0 ? "#b91c1c" : "#047857",
+      },
+    ],
+  });
 }
 
 export function exportReportToExcel(report: ReportPayload) {
@@ -225,33 +758,50 @@ export function exportReportToExcel(report: ReportPayload) {
     ["Remaining Mess Fund", report.summary.totalMoneyRemaining],
   ];
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+  wsSummary["!cols"] = [{ wch: 30 }, { wch: 24 }];
   XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
   // Sheet 2: Member Breakdown
   const wsMembers = XLSX.utils.json_to_sheet(
-    report.memberBreakdown.map((m) => ({
-      Member: m.fullName,
+    report.memberBreakdown.map((m, idx) => ({
+      "#": idx + 1,
+      "Member (সদস্য)": m.fullName,
       Status: m.status,
-      "Prev. Month Carry (BDT)": m.previousMonthCarry ?? 0,
-      "Opening Balance (BDT)": m.openingBalance,
-      "Deposited (BDT)": m.totalDeposited,
-      "Daily Spent (BDT)": m.totalDailySpent,
-      "Unpaid Fine in Expense (BDT)": m.unpaidFinesInScope ?? 0,
-      "Total Expense (BDT)": m.totalExpense ?? m.totalDailySpent,
-      "Fines Assigned (BDT)": m.totalFines,
-      "Fines Paid (BDT)": m.totalFinesPaid,
-      "Outstanding Fines (BDT)": m.outstandingFines,
-      "Available Balance (BDT)": m.availableBalance,
+      "Prev. Month Carry (৳)": m.previousMonthCarry ?? 0,
+      "Opening Balance (৳)": m.openingBalance,
+      "Deposited (৳)": m.totalDeposited,
+      "Daily Spent (৳)": m.totalDailySpent,
+      "Unpaid Fine in Expense (৳)": m.unpaidFinesInScope ?? 0,
+      "Total Expense (৳)": m.totalExpense ?? m.totalDailySpent,
+      "Fines Assigned (৳)": m.totalFines,
+      "Fines Paid (৳)": m.totalFinesPaid,
+      "Outstanding Fines (৳)": m.outstandingFines,
+      "Available Balance (৳)": m.availableBalance,
     }))
   );
+  wsMembers["!cols"] = [
+    { wch: 5 },
+    { wch: 24 },
+    { wch: 10 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 15 },
+    { wch: 15 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 15 },
+    { wch: 18 },
+    { wch: 18 },
+  ];
   XLSX.utils.book_append_sheet(wb, wsMembers, "Member Ledger");
 
   // Sheet 3: Daily Expenses
   const wsDaily = XLSX.utils.json_to_sheet(
     report.details.dailyExpenses.map((e) => ({
       Date: e.date,
-      Member: e.memberName,
-      "Amount (BDT)": e.amount,
+      "Member (সদস্য)": e.memberName,
+      "Amount (৳)": e.amount,
       Note: e.note,
     }))
   );
@@ -261,9 +811,9 @@ export function exportReportToExcel(report: ReportPayload) {
   const wsDeposits = XLSX.utils.json_to_sheet(
     report.details.deposits.map((d) => ({
       Date: d.date,
-      Member: d.memberName,
-      Type: d.type === "REFUND" ? "Refund" : "Deposit",
-      "Amount (BDT)": d.amount,
+      "Member (সদস্য)": d.memberName,
+      Type: d.type === "REFUND" ? "Refund (ফেরত)" : "Deposit (জমা)",
+      "Amount (৳)": d.amount,
       Method: d.paymentMethod,
       Reference: d.reference,
       Description: d.description,
@@ -275,11 +825,11 @@ export function exportReportToExcel(report: ReportPayload) {
   const wsFines = XLSX.utils.json_to_sheet(
     report.details.fines.map((f) => ({
       Date: f.date,
-      Member: f.memberName,
+      "Member (সদস্য)": f.memberName,
       Reason: f.reason,
-      "Fine Amount (BDT)": f.amount,
-      "Paid (BDT)": f.paidAmount,
-      "Remaining (BDT)": f.remainingAmount,
+      "Fine Amount (৳)": f.amount,
+      "Paid (৳)": f.paidAmount,
+      "Remaining (৳)": f.remainingAmount,
       Status: f.status,
     }))
   );
@@ -292,7 +842,7 @@ export function exportReportToExcel(report: ReportPayload) {
       Type: t.type,
       Title: t.title,
       Category: t.category,
-      "Amount (BDT)": t.amount,
+      "Amount (৳)": t.amount,
       "Paid By": t.paidBy,
       Description: t.description,
     }))

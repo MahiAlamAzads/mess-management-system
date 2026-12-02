@@ -73,9 +73,10 @@ export default function ReportsPage() {
     loadReport(next, false);
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     if (!report) return;
-    exportReportToPDF(report);
+    setExportStatus(`Generating Bangla PDF report for ${report.scope.label}...`);
+    await exportReportToPDF(report);
     setExportStatus(`Exported PDF report for ${report.scope.label}.`);
   };
 

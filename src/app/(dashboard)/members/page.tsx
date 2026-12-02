@@ -7,11 +7,14 @@ import {
   ArrowUp,
   ArrowUpRight,
   CheckSquare,
+  FileSpreadsheet,
+  FileText,
   GripVertical,
   History,
   Pencil,
   Phone,
   Plus,
+  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -21,12 +24,23 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ModalDialog } from "@/components/ModalDialog";
+import {
+  PeriodOption,
+  ScopeFilterValue,
+  ScopeSelector,
+  buildScopeQueryParams,
+} from "@/components/ScopeSelector";
 import { StatusBadge } from "@/components/StatusBadge";
 import { FeedbackMessage, ToastBanner } from "@/components/ToastBanner";
+import {
+  exportMembersToExcel,
+  exportMembersToPDF,
+} from "@/lib/export-reports";
 import {
   formatDateDisplay,
   formatTaka,
   fromPaisa,
+  getCurrentMonthISO,
   getTodayISO,
   toPaisa,
 } from "@/lib/money";
@@ -63,11 +77,40 @@ function moveItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
   return next;
 }
 
+type BalanceFilter =
+  | "ALL"
+  | "DUE"
+  | "AVAILABLE"
+  | "SETTLED"
+  | "FINE_DUE"
+  | "HAS_CARRY"
+  | "HAS_DEPOSITS"
+  | "SELECTED";
+
+type MemberSortOption =
+  | "CUSTOM"
+  | "NAME_ASC"
+  | "BALANCE_DESC"
+  | "BALANCE_ASC"
+  | "EXPENSE_DESC"
+  | "DEPOSIT_DESC"
+  | "FINE_DESC";
+
 export default function MembersPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
+  const [periods, setPeriods] = useState<PeriodOption[]>([]);
+  const [scopeLabel, setScopeLabel] = useState("All Time");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+  const [balanceFilter, setBalanceFilter] = useState<BalanceFilter>("ALL");
+  const [sortBy, setSortBy] = useState<MemberSortOption>("CUSTOM");
+  const [scopeFilter, setScopeFilter] = useState<ScopeFilterValue>({
+    mode: "all",
+    periodId: "",
+    month: getCurrentMonthISO(),
+  });
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
@@ -123,7 +166,11 @@ export default function MembersPage() {
     lastFrameTime: number;
   } | null>(null);
 
-  const canReorder = search.trim() === "" && statusFilter === "ALL";
+  const canReorder =
+    search.trim() === "" &&
+    statusFilter === "ALL" &&
+    balanceFilter === "ALL" &&
+    sortBy === "CUSTOM";
 
   const announce = useCallback((message: string) => {
     setLiveAnnouncement("");
@@ -135,7 +182,7 @@ export default function MembersPage() {
   const loadMembers = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ scope: "all" });
+      const params = buildScopeQueryParams(scopeFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
       const res = await fetch(`/api/members?${params.toString()}`);
@@ -145,12 +192,14 @@ export default function MembersPage() {
         return;
       }
       setMembers(json.members || []);
+      if (Array.isArray(json.periods)) setPeriods(json.periods);
+      if (json.scope?.label) setScopeLabel(json.scope.label);
     } catch {
       setFeedback({ type: "error", text: "Network error while loading members." });
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [search, statusFilter, scopeFilter]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -637,16 +686,61 @@ export default function MembersPage() {
     }
   };
 
-  const activeCount = members.filter((m) => m.status === "ACTIVE").length;
+  const displayedMembers = useMemo(() => {
+    const filtered = members.filter((m) => {
+      if (balanceFilter === "DUE") return m.availableBalance < 0;
+      if (balanceFilter === "AVAILABLE") return m.availableBalance > 0;
+      if (balanceFilter === "SETTLED") return m.availableBalance === 0;
+      if (balanceFilter === "FINE_DUE") return m.outstandingFines > 0;
+      if (balanceFilter === "HAS_CARRY") return m.previousMonthCarry !== 0;
+      if (balanceFilter === "HAS_DEPOSITS") return m.totalDeposited !== 0;
+      if (balanceFilter === "SELECTED") return selectedIds.has(m.id);
+      return true;
+    });
+
+    if (sortBy === "CUSTOM") return filtered;
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (sortBy === "NAME_ASC") return a.fullName.localeCompare(b.fullName, "bn");
+      if (sortBy === "BALANCE_DESC") return b.availableBalance - a.availableBalance;
+      if (sortBy === "BALANCE_ASC") return a.availableBalance - b.availableBalance;
+      if (sortBy === "EXPENSE_DESC") {
+        return (b.totalExpense ?? b.totalDailySpent) - (a.totalExpense ?? a.totalDailySpent);
+      }
+      if (sortBy === "DEPOSIT_DESC") return b.totalDeposited - a.totalDeposited;
+      if (sortBy === "FINE_DESC") return b.outstandingFines - a.outstandingFines;
+      return 0;
+    });
+    return sorted;
+  }, [members, balanceFilter, sortBy, selectedIds]);
+
+  const activeCount = displayedMembers.filter((m) => m.status === "ACTIVE").length;
+
+  const hasActiveFilters =
+    search.trim() !== "" ||
+    statusFilter !== "ALL" ||
+    balanceFilter !== "ALL" ||
+    sortBy !== "CUSTOM" ||
+    scopeFilter.mode !== "all";
+
+  const resetAllFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setBalanceFilter("ALL");
+    setSortBy("CUSTOM");
+    setScopeFilter({ mode: "all", periodId: "", month: getCurrentMonthISO() });
+  };
 
   // Keep selectedIds synced with currently visible members
   const visibleSelectedMembers = useMemo(
-    () => members.filter((m) => selectedIds.has(m.id)),
-    [members, selectedIds]
+    () => displayedMembers.filter((m) => selectedIds.has(m.id)),
+    [displayedMembers, selectedIds]
   );
 
   const allVisibleSelected =
-    members.length > 0 && visibleSelectedMembers.length === members.length;
+    displayedMembers.length > 0 &&
+    visibleSelectedMembers.length === displayedMembers.length;
   const someVisibleSelected =
     visibleSelectedMembers.length > 0 && !allVisibleSelected;
 
@@ -660,7 +754,7 @@ export default function MembersPage() {
     if (allVisibleSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(members.map((m) => m.id)));
+      setSelectedIds(new Set(displayedMembers.map((m) => m.id)));
     }
     lastSelectedIdxRef.current = null;
   };
@@ -677,7 +771,7 @@ export default function MembersPage() {
         const end = Math.max(lastSelectedIdxRef.current, index);
         const shouldCheck = !prev.has(memberId);
         for (let i = start; i <= end; i++) {
-          const id = members[i]?.id;
+          const id = displayedMembers[i]?.id;
           if (!id) continue;
           if (shouldCheck) next.add(id);
           else next.delete(id);
@@ -691,13 +785,13 @@ export default function MembersPage() {
     lastSelectedIdxRef.current = index;
   };
 
-  const selectedTotals = useMemo(() => {
+  const computeTotals = (rows: MemberRow[]) => {
     let carryPaisa = 0;
     let depPaisa = 0;
     let spentPaisa = 0;
     let finePaisa = 0;
     let balPaisa = 0;
-    for (const m of visibleSelectedMembers) {
+    for (const m of rows) {
       carryPaisa += toPaisa(m.previousMonthCarry);
       depPaisa += toPaisa(m.totalDeposited);
       spentPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
@@ -711,7 +805,63 @@ export default function MembersPage() {
       fineDue: fromPaisa(finePaisa),
       balance: fromPaisa(balPaisa),
     };
-  }, [visibleSelectedMembers]);
+  };
+
+  const selectedTotals = useMemo(
+    () => computeTotals(visibleSelectedMembers),
+    [visibleSelectedMembers]
+  );
+
+  const displayedTotals = useMemo(
+    () => computeTotals(displayedMembers),
+    [displayedMembers]
+  );
+
+  const exportRows =
+    visibleSelectedMembers.length > 0 ? visibleSelectedMembers : displayedMembers;
+
+  const buildFilterSummary = () => {
+    const parts: string[] = [];
+    if (visibleSelectedMembers.length > 0) {
+      parts.push(`Selected (${visibleSelectedMembers.length})`);
+    }
+    if (statusFilter !== "ALL") parts.push(`Status: ${statusFilter}`);
+    if (balanceFilter !== "ALL") parts.push(`Filter: ${balanceFilter.replace("_", " ")}`);
+    if (search.trim()) parts.push(`Search: "${search.trim()}"`);
+    return parts.length > 0 ? parts.join(" · ") : "All Members";
+  };
+
+  const handleExportPDF = async () => {
+    if (exportRows.length === 0) return;
+    setExportingPdf(true);
+    setFeedback(null);
+    try {
+      await exportMembersToPDF(exportRows, {
+        scopeLabel,
+        filterSummary: buildFilterSummary(),
+      });
+      setFeedback({
+        type: "success",
+        text: `Exported Bangla-supported PDF (${exportRows.length} member${exportRows.length === 1 ? "" : "s"}).`,
+      });
+    } catch {
+      setFeedback({ type: "error", text: "Failed to generate PDF report." });
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleExportExcel = () => {
+    if (exportRows.length === 0) return;
+    exportMembersToExcel(exportRows, {
+      scopeLabel,
+      filterSummary: buildFilterSummary(),
+    });
+    setFeedback({
+      type: "success",
+      text: `Exported Excel workbook (${exportRows.length} member${exportRows.length === 1 ? "" : "s"}).`,
+    });
+  };
 
   const handleBulkStatus = async (nextStatus: "ACTIVE" | "INACTIVE") => {
     if (visibleSelectedMembers.length === 0) return;
@@ -778,14 +928,42 @@ export default function MembersPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={handleExportPDF}
+            disabled={exportRows.length === 0 || exportingPdf}
+            className="btn btn-secondary btn-sm"
+          >
+            <FileText className="w-4 h-4" aria-hidden="true" />
+            <span>
+              {exportingPdf
+                ? "Exporting PDF..."
+                : visibleSelectedMembers.length > 0
+                  ? `Export Selected (${visibleSelectedMembers.length}) PDF`
+                  : "Export PDF"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={exportRows.length === 0}
+            className="btn btn-secondary btn-sm"
+          >
+            <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+            <span>
+              {visibleSelectedMembers.length > 0
+                ? `Export Selected (${visibleSelectedMembers.length}) Excel`
+                : "Export Excel"}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={openCarryModal}
             disabled={members.length === 0}
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-sm"
           >
             <History className="w-4 h-4" aria-hidden="true" />
             <span>Prev. Month Carry</span>
           </button>
-          <button type="button" onClick={openAddModal} className="btn btn-primary">
+          <button type="button" onClick={openAddModal} className="btn btn-primary btn-sm">
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Add Member</span>
           </button>
@@ -794,49 +972,102 @@ export default function MembersPage() {
 
       <ToastBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
 
-      {/* Search & Filter Bar */}
+      {/* Search & Multi-Filter Bar */}
       <search>
-        <div className="card p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative flex-1">
-            <Search
-              className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: "var(--text-muted)" }}
-              aria-hidden="true"
+        <div className="card p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ScopeSelector
+              value={scopeFilter}
+              onChange={setScopeFilter}
+              periods={periods}
+              label="Period"
             />
-            <label htmlFor="member-search" className="sr-only">
-              Search members by name or phone
-            </label>
-            <input
-              id="member-search"
-              type="search"
-              placeholder="Search by full name or phone number..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full !pl-10"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="text-xs font-semibold px-3 py-2 rounded-lg whitespace-nowrap"
+                style={{ backgroundColor: "var(--bg-subtle)", color: "var(--text-secondary)" }}
+              >
+                {activeCount} Active / {displayedMembers.length} Shown (of {members.length})
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="btn btn-ghost btn-sm"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="member-status-filter" className="sr-only">
-              Filter by status
-            </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="relative">
+              <Search
+                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: "var(--text-muted)" }}
+                aria-hidden="true"
+              />
+              <label htmlFor="member-search" className="sr-only">
+                Search members by name or phone
+              </label>
+              <input
+                id="member-search"
+                type="search"
+                placeholder="Search name (বাংলা / Eng) or phone..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full !pl-10 !min-h-[42px] text-sm"
+              />
+            </div>
+
             <select
               id="member-status-filter"
+              aria-label="Filter by member status"
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")
               }
+              className="!min-h-[42px] text-sm"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Only</option>
               <option value="INACTIVE">Inactive Only</option>
             </select>
-            <span
-              className="text-xs font-semibold px-3 py-2 rounded-lg whitespace-nowrap"
-              style={{ backgroundColor: "var(--bg-subtle)", color: "var(--text-secondary)" }}
+
+            <select
+              id="member-balance-filter"
+              aria-label="Filter by balance or financial status"
+              value={balanceFilter}
+              onChange={(e) => setBalanceFilter(e.target.value as BalanceFilter)}
+              className="!min-h-[42px] text-sm"
             >
-              {activeCount} Active / {members.length} Shown
-            </span>
+              <option value="ALL">All Balances & Dues</option>
+              <option value="DUE">Due Only (− Balance)</option>
+              <option value="AVAILABLE">Available Credit (+ Balance)</option>
+              <option value="SETTLED">Settled (৳0 Balance)</option>
+              <option value="FINE_DUE">Has Unpaid Fine</option>
+              <option value="HAS_CARRY">Has Prev. Month Carry</option>
+              <option value="HAS_DEPOSITS">Has Deposits</option>
+              <option value="SELECTED">Selected Checkmarks Only</option>
+            </select>
+
+            <select
+              id="member-sort-by"
+              aria-label="Sort members by"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as MemberSortOption)}
+              className="!min-h-[42px] text-sm"
+            >
+              <option value="CUSTOM">Sort: Register Order (Draggable)</option>
+              <option value="NAME_ASC">Sort: Name (A → Z / অ → ঞ)</option>
+              <option value="BALANCE_DESC">Sort: Balance (High → Low)</option>
+              <option value="BALANCE_ASC">Sort: Balance (Most Due First)</option>
+              <option value="EXPENSE_DESC">Sort: Total Expense (High → Low)</option>
+              <option value="DEPOSIT_DESC">Sort: Deposited (High → Low)</option>
+              <option value="FINE_DESC">Sort: Fine Due (High → Low)</option>
+            </select>
           </div>
         </div>
       </search>
@@ -862,6 +1093,23 @@ export default function MembersPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={handleExportPDF}
+                className="btn btn-secondary btn-sm"
+              >
+                <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{exportingPdf ? "Exporting..." : "PDF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="btn btn-secondary btn-sm"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Excel</span>
+              </button>
               <button
                 type="button"
                 disabled={bulkUpdating}
@@ -978,14 +1226,14 @@ export default function MembersPage() {
             </tr>
           </thead>
           <tbody>
-            {members.length === 0 ? (
+            {displayedMembers.length === 0 ? (
               <tr>
                 <td colSpan={11} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
                   {loading ? "Loading members..." : "No members match your filter."}
                 </td>
               </tr>
             ) : (
-              members.map((m, idx) => {
+              displayedMembers.map((m, idx) => {
                 const isDragging = draggingId === m.id;
                 const isKbGrabbed = kbGrabbedId === m.id;
                 const isSelected = selectedIds.has(m.id);
@@ -1210,6 +1458,53 @@ export default function MembersPage() {
               })
             )}
           </tbody>
+          {displayedMembers.length > 0 && (
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={5}>
+                  Total ({displayedMembers.length} member
+                  {displayedMembers.length === 1 ? "" : "s"})
+                </th>
+                <td
+                  className="text-right tabular-nums"
+                  style={{
+                    color:
+                      displayedTotals.carry < 0
+                        ? "var(--danger)"
+                        : displayedTotals.carry > 0
+                          ? "var(--accent-text)"
+                          : undefined,
+                  }}
+                >
+                  {formatTaka(displayedTotals.carry, { showSign: true })}
+                </td>
+                <td className="text-right tabular-nums" style={{ color: "var(--accent-text)" }}>
+                  {formatTaka(displayedTotals.deposited)}
+                </td>
+                <td className="text-right tabular-nums">
+                  {formatTaka(displayedTotals.spent)}
+                </td>
+                <td
+                  className="text-right tabular-nums"
+                  style={{ color: displayedTotals.fineDue > 0 ? "var(--danger)" : undefined }}
+                >
+                  {formatTaka(displayedTotals.fineDue)}
+                </td>
+                <td
+                  className="text-right tabular-nums"
+                  style={{
+                    color:
+                      displayedTotals.balance < 0
+                        ? "var(--danger)"
+                        : "var(--accent-text)",
+                  }}
+                >
+                  {formatTaka(displayedTotals.balance)}
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 
