@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdminApi } from "@/lib/auth";
-import { resolveScope } from "@/lib/ledger";
+import { getMemberFinancialSummaries, resolveScope } from "@/lib/ledger";
 import { depositCreateSchema } from "@/lib/validation";
 import { formatDateISO, fromPaisa, parseDateOnly, toNumber, toPaisa } from "@/lib/money";
 import { handleApiError } from "@/lib/api-helpers";
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const paymentMethod = sp.get("paymentMethod") as PaymentMethod | null;
     const typeFilter = sp.get("type") as DepositType | null;
 
-    const [deposits, members, periods] = await Promise.all([
+    const [deposits, memberSummaries, periods] = await Promise.all([
       prisma.deposit.findMany({
         where: {
           ...(scope.startDate && scope.endDate
@@ -38,9 +38,7 @@ export async function GET(request: NextRequest) {
         include: { member: { select: { id: true, fullName: true, status: true } } },
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       }),
-      prisma.member.findMany({
-        orderBy: [{ sortOrder: "asc" }, { fullName: "asc" }],
-      }),
+      getMemberFinancialSummaries(),
       prisma.messPeriod.findMany({ orderBy: { startDate: "desc" } }),
     ]);
 
@@ -103,10 +101,12 @@ export async function GET(request: NextRequest) {
           count: m.count,
         }))
         .sort((a, b) => b.total - a.total),
-      members: members.map((m) => ({
+      members: memberSummaries.map((m) => ({
         id: m.id,
         fullName: m.fullName,
         status: m.status,
+        totalDeposited: m.totalDeposited,
+        availableBalance: m.availableBalance,
       })),
       periods: periods.map((p) => ({
         id: p.id,

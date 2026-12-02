@@ -46,7 +46,13 @@ interface DepositsResponse {
     total: number;
     count: number;
   }>;
-  members: Array<{ id: string; fullName: string; status: string }>;
+  members: Array<{
+    id: string;
+    fullName: string;
+    status: string;
+    totalDeposited: number;
+    availableBalance: number;
+  }>;
   periods: PeriodOption[];
 }
 
@@ -105,11 +111,11 @@ export default function DepositsPage() {
     loadDeposits();
   }, [loadDeposits]);
 
-  const openAdd = (defaultType: "DEPOSIT" | "REFUND") => {
+  const openAdd = (defaultType: "DEPOSIT" | "REFUND", preselectedMemberId?: string) => {
     setEditing(null);
     setTxType(defaultType);
     const firstActive = data?.members.find((m) => m.status === "ACTIVE") ?? data?.members[0];
-    setMemberId(firstActive?.id ?? "");
+    setMemberId(preselectedMemberId ?? firstActive?.id ?? "");
     setAmount("");
     setDate(getTodayISO());
     setPaymentMethod("CASH");
@@ -117,6 +123,10 @@ export default function DepositsPage() {
     setDescription("");
     setModalOpen(true);
   };
+
+  const selectedMemberInfo = data?.members.find((m) => m.id === memberId) ?? null;
+  const parsedAmount = Number(amount);
+  const validPositiveAmount = Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount : 0;
 
   const openEdit = (d: DepositItem) => {
     setEditing(d);
@@ -409,6 +419,17 @@ export default function DepositsPage() {
                     </td>
                     <td className="text-right">
                       <div className="inline-flex items-center gap-1">
+                        {!isRefund && (
+                          <button
+                            type="button"
+                            onClick={() => openAdd("REFUND", d.memberId)}
+                            className="btn btn-secondary btn-sm"
+                            aria-label={`Record refund for ${d.memberName}`}
+                          >
+                            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Refund</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEdit(d)}
@@ -490,6 +511,52 @@ export default function DepositsPage() {
                 </option>
               ))}
             </select>
+            {selectedMemberInfo && (
+              <div
+                className="mt-2 px-3 py-2 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border"
+                style={{
+                  backgroundColor: "var(--bg-subtle)",
+                  borderColor: "var(--border-default)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                <span>
+                  Net Deposited:{" "}
+                  <strong className="tabular-nums" style={{ color: "var(--text-primary)" }}>
+                    {formatTaka(selectedMemberInfo.totalDeposited)}
+                  </strong>
+                </span>
+                <span>
+                  Available Balance:{" "}
+                  <strong
+                    className="tabular-nums"
+                    style={{
+                      color:
+                        selectedMemberInfo.availableBalance < 0
+                          ? "var(--danger)"
+                          : "var(--accent-text)",
+                    }}
+                  >
+                    {formatTaka(selectedMemberInfo.availableBalance)}
+                  </strong>
+                </span>
+                {txType === "REFUND" && validPositiveAmount > 0 && !editing && (
+                  <span className="w-full pt-1 border-t tabular-nums" style={{ borderColor: "var(--border-default)" }}>
+                    After <strong>{formatTaka(validPositiveAmount)}</strong> refund → New Balance:{" "}
+                    <strong
+                      style={{
+                        color:
+                          selectedMemberInfo.availableBalance - validPositiveAmount < 0
+                            ? "var(--danger)"
+                            : "var(--accent-text)",
+                      }}
+                    >
+                      {formatTaka(selectedMemberInfo.availableBalance - validPositiveAmount)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
