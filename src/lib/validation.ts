@@ -108,6 +108,13 @@ export const memberBulkCarrySchema = z.object({
     .min(1, "At least one member entry is required"),
 });
 
+export const memberBulkStatusSchema = z.object({
+  memberIds: z
+    .array(z.string().min(1))
+    .min(1, "Select at least one member"),
+  status: memberStatusEnum,
+});
+
 export const memberReorderSchema = z.object({
   orderedIds: z
     .array(z.string().min(1))

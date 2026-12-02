@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  CheckSquare,
   GripVertical,
   History,
   Pencil,
@@ -16,6 +17,7 @@ import {
   Trash2,
   UserCheck,
   UserMinus,
+  X,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ModalDialog } from "@/components/ModalDialog";
@@ -83,6 +85,12 @@ export default function MembersPage() {
   const [carryModalOpen, setCarryModalOpen] = useState(false);
   const [carryInputs, setCarryInputs] = useState<Record<string, string>>({});
   const [savingCarry, setSavingCarry] = useState(false);
+
+  // Checkmark selection state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+  const lastSelectedIdxRef = useRef<number | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   // Delete confirmation
   const [deletingMember, setDeletingMember] = useState<MemberRow | null>(null);
@@ -629,6 +637,112 @@ export default function MembersPage() {
 
   const activeCount = members.filter((m) => m.status === "ACTIVE").length;
 
+  // Keep selectedIds synced with currently visible members
+  const visibleSelectedMembers = useMemo(
+    () => members.filter((m) => selectedIds.has(m.id)),
+    [members, selectedIds]
+  );
+
+  const allVisibleSelected =
+    members.length > 0 && visibleSelectedMembers.length === members.length;
+  const someVisibleSelected =
+    visibleSelectedMembers.length > 0 && !allVisibleSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(members.map((m) => m.id)));
+    }
+    lastSelectedIdxRef.current = null;
+  };
+
+  const toggleSelectRow = (
+    memberId: string,
+    index: number,
+    shiftKey: boolean
+  ) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastSelectedIdxRef.current !== null) {
+        const start = Math.min(lastSelectedIdxRef.current, index);
+        const end = Math.max(lastSelectedIdxRef.current, index);
+        const shouldCheck = !prev.has(memberId);
+        for (let i = start; i <= end; i++) {
+          const id = members[i]?.id;
+          if (!id) continue;
+          if (shouldCheck) next.add(id);
+          else next.delete(id);
+        }
+      } else {
+        if (next.has(memberId)) next.delete(memberId);
+        else next.add(memberId);
+      }
+      return next;
+    });
+    lastSelectedIdxRef.current = index;
+  };
+
+  const selectedTotals = useMemo(() => {
+    let carryPaisa = 0;
+    let depPaisa = 0;
+    let spentPaisa = 0;
+    let finePaisa = 0;
+    let balPaisa = 0;
+    for (const m of visibleSelectedMembers) {
+      carryPaisa += toPaisa(m.previousMonthCarry);
+      depPaisa += toPaisa(m.totalDeposited);
+      spentPaisa += toPaisa(m.totalDailySpent);
+      finePaisa += toPaisa(m.outstandingFines);
+      balPaisa += toPaisa(m.availableBalance);
+    }
+    return {
+      carry: fromPaisa(carryPaisa),
+      deposited: fromPaisa(depPaisa),
+      spent: fromPaisa(spentPaisa),
+      fineDue: fromPaisa(finePaisa),
+      balance: fromPaisa(balPaisa),
+    };
+  }, [visibleSelectedMembers]);
+
+  const handleBulkStatus = async (nextStatus: "ACTIVE" | "INACTIVE") => {
+    if (visibleSelectedMembers.length === 0) return;
+    setBulkUpdating(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/members/bulk", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          memberIds: visibleSelectedMembers.map((m) => m.id),
+          status: nextStatus,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: json.error || "Failed to update selected members.",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: `Marked ${json.count} selected member${json.count === 1 ? "" : "s"} as ${nextStatus === "ACTIVE" ? "Active" : "Inactive"}.`,
+      });
+      setSelectedIds(new Set());
+      await loadMembers();
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Screen-reader live region for reorder announcements */}
@@ -725,11 +839,99 @@ export default function MembersPage() {
         </div>
       </search>
 
+      {/* Selected Members Summary & Bulk Actions Bar */}
+      {visibleSelectedMembers.length > 0 && (
+        <div
+          role="region"
+          aria-label="Selected members actions and totals"
+          className="card p-4 border-2 space-y-3"
+          style={{
+            backgroundColor: "var(--accent-soft)",
+            borderColor: "var(--accent)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-bold text-sm" style={{ color: "var(--accent-text)" }}>
+              <CheckSquare className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {visibleSelectedMembers.length} member
+                {visibleSelectedMembers.length === 1 ? "" : "s"} selected
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={bulkUpdating}
+                onClick={() => handleBulkStatus("ACTIVE")}
+                className="btn btn-primary btn-sm"
+              >
+                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Mark Active</span>
+              </button>
+              <button
+                type="button"
+                disabled={bulkUpdating}
+                onClick={() => handleBulkStatus("INACTIVE")}
+                className="btn btn-secondary btn-sm"
+              >
+                <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Mark Inactive</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="btn btn-ghost btn-sm"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t text-xs"
+            style={{ borderColor: "var(--border-default)" }}
+          >
+            <div>
+              <span style={{ color: "var(--text-secondary)" }}>Prev. Carry: </span>
+              <strong className="tabular-nums">
+                {formatTaka(selectedTotals.carry, { showSign: true })}
+              </strong>
+            </div>
+            <div>
+              <span style={{ color: "var(--text-secondary)" }}>Deposited: </span>
+              <strong className="tabular-nums">{formatTaka(selectedTotals.deposited)}</strong>
+            </div>
+            <div>
+              <span style={{ color: "var(--text-secondary)" }}>Daily Spent: </span>
+              <strong className="tabular-nums">{formatTaka(selectedTotals.spent)}</strong>
+            </div>
+            <div>
+              <span style={{ color: "var(--text-secondary)" }}>Fine Due: </span>
+              <strong className="tabular-nums">{formatTaka(selectedTotals.fineDue)}</strong>
+            </div>
+            <div>
+              <span style={{ color: "var(--text-secondary)" }}>Available: </span>
+              <strong
+                className="tabular-nums"
+                style={{
+                  color:
+                    selectedTotals.balance < 0 ? "var(--danger)" : "var(--accent-text)",
+                }}
+              >
+                {formatTaka(selectedTotals.balance)}
+              </strong>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Reorder Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1" style={{ color: "var(--text-secondary)" }}>
         <span>
           {canReorder
-            ? "Tip: Drag the grip handle (or press Space + Arrow keys) to reorder members."
+            ? "Tip: Use checkboxes to select members (Shift+Click for a range), or drag the grip handle to reorder."
             : "Clear search and status filters to enable drag-and-drop reordering."}
         </span>
         {savingOrder && (
@@ -744,6 +946,23 @@ export default function MembersPage() {
         <table ref={tableRef} className="data-table">
           <thead>
             <tr>
+              <th scope="col" className="w-12 text-center !px-2">
+                <label className="inline-flex items-center justify-center p-2 cursor-pointer">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    aria-label={
+                      allVisibleSelected
+                        ? "Deselect all members"
+                        : "Select all visible members"
+                    }
+                    className="!min-h-0 w-4 h-4 cursor-pointer"
+                    style={{ accentColor: "var(--accent)" }}
+                  />
+                </label>
+              </th>
               <th scope="col" className="w-28">Order</th>
               <th scope="col">Member</th>
               <th scope="col">Joined</th>
@@ -759,7 +978,7 @@ export default function MembersPage() {
           <tbody>
             {members.length === 0 ? (
               <tr>
-                <td colSpan={10} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
+                <td colSpan={11} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
                   {loading ? "Loading members..." : "No members match your filter."}
                 </td>
               </tr>
@@ -767,6 +986,7 @@ export default function MembersPage() {
               members.map((m, idx) => {
                 const isDragging = draggingId === m.id;
                 const isKbGrabbed = kbGrabbedId === m.id;
+                const isSelected = selectedIds.has(m.id);
                 return (
                   <tr
                     key={m.id}
@@ -781,12 +1001,28 @@ export default function MembersPage() {
                           ? "member-row-grabbed"
                           : undefined
                     }
-                    style={
-                      isDragging
+                    style={{
+                      ...(isDragging
                         ? { transform: `translateY(${dragTranslateY}px) scale(1.01)` }
-                        : undefined
-                    }
+                        : {}),
+                      ...(!isDragging && isSelected
+                        ? { backgroundColor: "var(--accent-soft)" }
+                        : {}),
+                    }}
                   >
+                    <td className="text-center !px-2">
+                      <label className="inline-flex items-center justify-center p-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => {}}
+                          onClick={(e) => toggleSelectRow(m.id, idx, e.shiftKey)}
+                          aria-label={`Select ${m.fullName}`}
+                          className="!min-h-0 w-4 h-4 cursor-pointer"
+                          style={{ accentColor: "var(--accent)" }}
+                        />
+                      </label>
+                    </td>
                     <td className="whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         {canReorder ? (
