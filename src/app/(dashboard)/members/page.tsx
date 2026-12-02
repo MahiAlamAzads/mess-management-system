@@ -42,6 +42,8 @@ interface MemberRow {
   previousMonthCarry: number;
   totalDeposited: number;
   totalDailySpent: number;
+  unpaidFinesInScope?: number;
+  totalExpense?: number;
   totalFines: number;
   totalFinesPaid: number;
   outstandingFines: number;
@@ -698,7 +700,7 @@ export default function MembersPage() {
     for (const m of visibleSelectedMembers) {
       carryPaisa += toPaisa(m.previousMonthCarry);
       depPaisa += toPaisa(m.totalDeposited);
-      spentPaisa += toPaisa(m.totalDailySpent);
+      spentPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
       finePaisa += toPaisa(m.outstandingFines);
       balPaisa += toPaisa(m.availableBalance);
     }
@@ -904,7 +906,7 @@ export default function MembersPage() {
               <strong className="tabular-nums">{formatTaka(selectedTotals.deposited)}</strong>
             </div>
             <div>
-              <span style={{ color: "var(--text-secondary)" }}>Daily Spent: </span>
+              <span style={{ color: "var(--text-secondary)" }}>Total Expense: </span>
               <strong className="tabular-nums">{formatTaka(selectedTotals.spent)}</strong>
             </div>
             <div>
@@ -969,7 +971,7 @@ export default function MembersPage() {
               <th scope="col">Status</th>
               <th scope="col" className="text-right">Prev. Carry</th>
               <th scope="col" className="text-right">Deposited</th>
-              <th scope="col" className="text-right">Daily Spent</th>
+              <th scope="col" className="text-right">Total Expense</th>
               <th scope="col" className="text-right">Fine Due</th>
               <th scope="col" className="text-right">Available Balance</th>
               <th scope="col" className="text-right">Actions</th>
@@ -1128,7 +1130,14 @@ export default function MembersPage() {
                       </span>
                     </td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
-                    <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
+                    <td className="text-right tabular-nums">
+                      <div>{formatTaka(m.totalExpense ?? m.totalDailySpent)}</div>
+                      {(m.unpaidFinesInScope ?? 0) > 0 && (
+                        <div className="text-[11px]" style={{ color: "var(--danger)" }}>
+                          incl. {formatTaka(m.unpaidFinesInScope ?? 0)} fine
+                        </div>
+                      )}
+                    </td>
                     <td className="text-right tabular-nums">
                       <span
                         style={{

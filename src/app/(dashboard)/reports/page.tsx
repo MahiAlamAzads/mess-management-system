@@ -176,7 +176,14 @@ export default function ReportsPage() {
           value={s ? formatTaka(s.totalDeposited) : "—"}
           accent="positive"
         />
-        <MetricCard label="Total Daily Member Spending" value={s ? formatTaka(s.totalDailyExpenses) : "—"} />
+        <MetricCard
+          label={
+            s && (s.totalUnpaidFines ?? 0) > 0
+              ? `Total Expenses (incl. ${formatTaka(s.totalUnpaidFines ?? 0)} Unpaid Fines)`
+              : "Total Daily Member Spending"
+          }
+          value={s ? formatTaka(s.totalExpenses) : "—"}
+        />
         <MetricCard label="Total Shared Expenses" value={s ? formatTaka(s.totalSharedExpenses) : "—"} />
         <MetricCard
           label="Total Fines (Collected / Assigned)"
@@ -203,7 +210,7 @@ export default function ReportsPage() {
                 <th scope="col" className="text-right">Prev. Carry</th>
                 <th scope="col" className="text-right">Opening</th>
                 <th scope="col" className="text-right">Deposits</th>
-                <th scope="col" className="text-right">Daily Spending</th>
+                <th scope="col" className="text-right">Total Expense</th>
                 <th scope="col" className="text-right">Fines Assigned</th>
                 <th scope="col" className="text-right">Fines Paid</th>
                 <th scope="col" className="text-right">Outstanding Fine</th>
@@ -247,7 +254,15 @@ export default function ReportsPage() {
                     <td className="text-right tabular-nums" style={{ color: "var(--accent-text)" }}>
                       {formatTaka(m.totalDeposited)}
                     </td>
-                    <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
+                    <td className="text-right tabular-nums">
+                      <div>{formatTaka(m.totalExpense ?? m.totalDailySpent)}</div>
+                      {(m.unpaidFinesInScope ?? 0) > 0 && (
+                        <div className="text-[11px]" style={{ color: "var(--danger)" }}>
+                          Daily {formatTaka(m.totalDailySpent)} + Fine{" "}
+                          {formatTaka(m.unpaidFinesInScope ?? 0)}
+                        </div>
+                      )}
+                    </td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalFines)}</td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalFinesPaid)}</td>
                     <td className="text-right tabular-nums">

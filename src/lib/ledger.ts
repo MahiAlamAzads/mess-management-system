@@ -37,6 +37,8 @@ export interface MemberFinancialSummary {
   totalRefunded: number;
   totalDeposited: number;
   totalDailySpent: number;
+  unpaidFinesInScope: number;
+  totalExpense: number;
   totalFines: number;
   totalFinesPaid: number;
   outstandingFines: number;
@@ -159,7 +161,13 @@ export async function getMemberFinancialSummaries(
         select: { memberId: true, type: true, amount: true, date: true },
       }),
       prisma.fine.findMany({
-        select: { memberId: true, amount: true, date: true },
+        select: {
+          id: true,
+          memberId: true,
+          amount: true,
+          date: true,
+          payments: { select: { amount: true, date: true } },
+        },
       }),
       prisma.finePayment.findMany({
         select: { memberId: true, amount: true, date: true },
@@ -203,6 +211,7 @@ export async function getMemberFinancialSummaries(
       daily: number;
       fines: number;
       finePayments: number;
+      unpaidFinesInScope: number;
       otherPaid: number;
       allFinesUpToEnd: number;
       allFinePaymentsUpToEnd: number;
@@ -221,6 +230,7 @@ export async function getMemberFinancialSummaries(
       daily: 0,
       fines: 0,
       finePayments: 0,
+      unpaidFinesInScope: 0,
       otherPaid: 0,
       allFinesUpToEnd: 0,
       allFinePaymentsUpToEnd: 0,
@@ -253,7 +263,14 @@ export async function getMemberFinancialSummaries(
     if (!acc) continue;
     const p = toPaisa(row.amount);
     if (beforeRange(row.date)) acc.beforeFines += p;
-    if (inRange(row.date)) acc.fines += p;
+    if (inRange(row.date)) {
+      acc.fines += p;
+      // Unpaid portion of this fine (if not paid by end of scope / all-time)
+      const paidForFinePaisa = row.payments
+        .filter((pay) => upToEnd(pay.date))
+        .reduce((s, pay) => s + toPaisa(pay.amount), 0);
+      acc.unpaidFinesInScope += Math.max(0, p - paidForFinePaisa);
+    }
     if (upToEnd(row.date)) acc.allFinesUpToEnd += p;
   }
 
@@ -310,6 +327,8 @@ export async function getMemberFinancialSummaries(
       totalRefunded: fromPaisa(acc.refunds),
       totalDeposited: fromPaisa(netDepositsPaisa),
       totalDailySpent: fromPaisa(acc.daily),
+      unpaidFinesInScope: fromPaisa(acc.unpaidFinesInScope),
+      totalExpense: fromPaisa(acc.daily + acc.unpaidFinesInScope),
       totalFines: fromPaisa(acc.fines),
       totalFinesPaid: fromPaisa(acc.finePayments),
       outstandingFines: fromPaisa(outstandingFinesPaisa),
@@ -339,8 +358,10 @@ export async function getDashboardData(scope: ResolvedScope) {
     scopedFinePayments,
     todayDailyExpenses,
     todayOtherExpenses,
+    todayFines,
     currentMonthDailyExpenses,
     currentMonthOtherExpenses,
+    currentMonthFines,
     allInitialBalances,
     allDepositsInSum,
     allRefundsOutSum,
@@ -363,7 +384,12 @@ export async function getDashboardData(scope: ResolvedScope) {
     }),
     prisma.fine.findMany({
       where: dateWhere ? { date: dateWhere } : undefined,
-      select: { amount: true, status: true },
+      select: {
+        amount: true,
+        status: true,
+        date: true,
+        payments: { select: { amount: true, date: true } },
+      },
     }),
     prisma.finePayment.findMany({
       where: dateWhere ? { date: dateWhere } : undefined,
@@ -377,6 +403,10 @@ export async function getDashboardData(scope: ResolvedScope) {
       where: { date: todayDate, type: "EXPENSE" },
       _sum: { amount: true },
     }),
+    prisma.fine.findMany({
+      where: { date: todayDate },
+      select: { amount: true, payments: { select: { amount: true } } },
+    }),
     prisma.dailyExpense.aggregate({
       where: { date: { gte: currentMonthRange.start, lte: currentMonthRange.end } },
       _sum: { amount: true },
@@ -387,6 +417,10 @@ export async function getDashboardData(scope: ResolvedScope) {
         type: "EXPENSE",
       },
       _sum: { amount: true },
+    }),
+    prisma.fine.findMany({
+      where: { date: { gte: currentMonthRange.start, lte: currentMonthRange.end } },
+      select: { amount: true, payments: { select: { amount: true, date: true } } },
     }),
     prisma.member.aggregate({
       _sum: { initialBalance: true, previousMonthCarry: true },
@@ -459,11 +493,21 @@ export async function getDashboardData(scope: ResolvedScope) {
     (s, fp) => s + toPaisa(fp.amount),
     0
   );
+  const scopeEndISO = scope.endISO;
+  const totalUnpaidFinesPaisa = scopedFines.reduce((sum, f) => {
+    const finePaisa = toPaisa(f.amount);
+    const paidPaisa = f.payments
+      .filter((p) => !scopeEndISO || formatDateISO(p.date) <= scopeEndISO)
+      .reduce((s, p) => s + toPaisa(p.amount), 0);
+    return sum + Math.max(0, finePaisa - paidPaisa);
+  }, 0);
   const unpaidFineCount = scopedFines.filter((f) => f.status !== "PAID").length;
 
-  const totalExpensesPaisa = totalDailyExpensesPaisa + totalSharedExpensesPaisa;
+  // Unpaid fines are added to Total Expenses until paid
+  const totalExpensesPaisa =
+    totalDailyExpensesPaisa + totalSharedExpensesPaisa + totalUnpaidFinesPaisa;
 
-  // Cumulative Mess Fund Remaining up to scope endDate (or all time)
+  // Cumulative Mess Fund Remaining (Actual Cash in Hand) up to scope endDate
   const totalPreviousMonthCarryPaisa = toPaisa(
     allInitialBalances._sum.previousMonthCarry
   );
@@ -477,13 +521,25 @@ export async function getDashboardData(scope: ResolvedScope) {
     toPaisa(allDailyExpensesSum._sum.amount) -
     toPaisa(allOtherExpensesSum._sum.amount);
 
+  const todayUnpaidFinesPaisa = todayFines.reduce((sum, f) => {
+    const paid = f.payments.reduce((s, p) => s + toPaisa(p.amount), 0);
+    return sum + Math.max(0, toPaisa(f.amount) - paid);
+  }, 0);
   const todayExpensesPaisa =
     toPaisa(todayDailyExpenses._sum.amount) +
-    toPaisa(todayOtherExpenses._sum.amount);
+    toPaisa(todayOtherExpenses._sum.amount) +
+    todayUnpaidFinesPaisa;
 
+  const currentMonthUnpaidFinesPaisa = currentMonthFines.reduce((sum, f) => {
+    const paid = f.payments
+      .filter((p) => formatDateISO(p.date) <= currentMonthRange.endISO)
+      .reduce((s, p) => s + toPaisa(p.amount), 0);
+    return sum + Math.max(0, toPaisa(f.amount) - paid);
+  }, 0);
   const currentMonthExpensesPaisa =
     toPaisa(currentMonthDailyExpenses._sum.amount) +
-    toPaisa(currentMonthOtherExpenses._sum.amount);
+    toPaisa(currentMonthOtherExpenses._sum.amount) +
+    currentMonthUnpaidFinesPaisa;
 
   // Build Daily Trend Chart (grouped by date)
   const dailyMap = new Map<string, { daily: number; shared: number }>();
@@ -516,7 +572,7 @@ export async function getDashboardData(scope: ResolvedScope) {
     id: m.id,
     name: m.fullName,
     deposited: m.totalDeposited,
-    spent: m.totalDailySpent,
+    spent: m.totalExpense,
     outstandingFines: m.outstandingFines,
     balance: m.availableBalance,
   }));
@@ -548,6 +604,7 @@ export async function getDashboardData(scope: ResolvedScope) {
       totalRefunded: fromPaisa(totalRefundedPaisa),
       totalDailyExpenses: fromPaisa(totalDailyExpensesPaisa),
       totalSharedExpenses: fromPaisa(totalSharedExpensesPaisa),
+      totalUnpaidFines: fromPaisa(totalUnpaidFinesPaisa),
       totalExpenses: fromPaisa(totalExpensesPaisa),
       totalOtherIncome: fromPaisa(totalOtherIncomePaisa),
       totalFinesAssigned: fromPaisa(totalFinesAssignedPaisa),

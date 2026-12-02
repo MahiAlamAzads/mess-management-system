@@ -54,6 +54,7 @@ interface DashboardResponse {
     totalRefunded?: number;
     totalDailyExpenses: number;
     totalSharedExpenses: number;
+    totalUnpaidFines?: number;
     totalExpenses: number;
     totalOtherIncome: number;
     totalFinesAssigned: number;
@@ -71,6 +72,8 @@ interface DashboardResponse {
     previousMonthCarry: number;
     totalDeposited: number;
     totalDailySpent: number;
+    unpaidFinesInScope?: number;
+    totalExpense?: number;
     totalFines: number;
     totalFinesPaid: number;
     outstandingFines: number;
@@ -197,7 +200,7 @@ export default function DashboardPage() {
       if (carry < 0) prevCarryMinusPaisa += carry;
 
       depositedPaisa += toPaisa(m.totalDeposited);
-      dailySpentPaisa += toPaisa(m.totalDailySpent);
+      dailySpentPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
       fineDuePaisa += toPaisa(m.outstandingFines);
 
       const bal = toPaisa(m.availableBalance);
@@ -285,7 +288,11 @@ export default function DashboardPage() {
           <KpiCard
             title="Total Money Remaining"
             value={kpis ? formatTaka(kpis.totalMoneyRemaining) : "—"}
-            subtitle="Net mess fund available"
+            subtitle={
+              kpis && (kpis.totalPreviousMonthCarry ?? 0) !== 0
+                ? `Actual cash in hand · Incl. Prev. Carry (${formatTaka(kpis.totalPreviousMonthCarry ?? 0, { showSign: true })})`
+                : "Actual cash in hand"
+            }
             icon={<Coins className="w-5 h-5" aria-hidden="true" />}
             highlight={kpis && kpis.totalMoneyRemaining < 0 ? "danger" : "accent"}
           />
@@ -304,8 +311,12 @@ export default function DashboardPage() {
             value={kpis ? formatTaka(kpis.totalExpenses) : "—"}
             subtitle={
               kpis
-                ? `Daily ${formatTaka(kpis.totalDailyExpenses)} · Shared ${formatTaka(kpis.totalSharedExpenses)}`
-                : "Daily + shared costs"
+                ? `Daily ${formatTaka(kpis.totalDailyExpenses)} · Shared ${formatTaka(kpis.totalSharedExpenses)}${
+                    (kpis.totalUnpaidFines ?? 0) > 0
+                      ? ` · Unpaid Fines ${formatTaka(kpis.totalUnpaidFines ?? 0)}`
+                      : ""
+                  }`
+                : "Daily + shared + unpaid fines"
             }
             icon={<TrendingDown className="w-5 h-5" aria-hidden="true" />}
           />
@@ -355,7 +366,7 @@ export default function DashboardPage() {
               <span>Member Financial Ledger</span>
             </h2>
             <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-              Prev. Carry + Deposited − Daily Spent − Fine Due = Available Balance
+              Prev. Carry + Deposited − Total Expense (Daily + Unpaid Fine) = Available Balance
             </p>
           </div>
           <Link href="/members" className="btn btn-secondary btn-sm self-start md:self-auto">
@@ -385,9 +396,9 @@ export default function DashboardPage() {
             tone="positive"
           />
           <LedgerSummaryPill
-            label="Daily Spent"
+            label="Total Expense"
             value={formatTaka(ledgerTotals.dailySpent)}
-            sub="Total meal & daily"
+            sub="Daily + unpaid fines"
             tone="neutral"
           />
           <LedgerSummaryPill
@@ -459,7 +470,7 @@ export default function DashboardPage() {
                 <th scope="col">Member</th>
                 <th scope="col" className="text-right">Prev. Carry</th>
                 <th scope="col" className="text-right">Deposited</th>
-                <th scope="col" className="text-right">Daily Spent</th>
+                <th scope="col" className="text-right">Total Expense</th>
                 <th scope="col" className="text-right">Fine Due</th>
                 <th scope="col" className="text-right">Available Balance</th>
                 <th scope="col" className="text-right">Ledger</th>
@@ -512,7 +523,14 @@ export default function DashboardPage() {
                       </span>
                     </td>
                     <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
-                    <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
+                    <td className="text-right tabular-nums">
+                      <div>{formatTaka(m.totalExpense ?? m.totalDailySpent)}</div>
+                      {(m.unpaidFinesInScope ?? 0) > 0 && (
+                        <div className="text-[11px]" style={{ color: "var(--danger)" }}>
+                          incl. {formatTaka(m.unpaidFinesInScope ?? 0)} fine
+                        </div>
+                      )}
+                    </td>
                     <td className="text-right tabular-nums">
                       {m.outstandingFines > 0 ? (
                         <span className="font-semibold" style={{ color: "var(--danger)" }}>

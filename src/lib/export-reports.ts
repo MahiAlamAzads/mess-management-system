@@ -15,6 +15,7 @@ export interface ReportPayload {
     totalRefunded?: number;
     totalDailyExpenses: number;
     totalSharedExpenses: number;
+    totalUnpaidFines?: number;
     totalExpenses: number;
     totalOtherIncome: number;
     totalFinesAssigned: number;
@@ -28,6 +29,8 @@ export interface ReportPayload {
     openingBalance: number;
     totalDeposited: number;
     totalDailySpent: number;
+    unpaidFinesInScope?: number;
+    totalExpense?: number;
     totalFines: number;
     totalFinesPaid: number;
     outstandingFines: number;
@@ -119,6 +122,7 @@ export function exportReportToPDF(report: ReportPayload) {
       ["Total Deposit Refunds", bdt(report.summary.totalRefunded ?? 0)],
       ["Total Daily Member Spending", bdt(report.summary.totalDailyExpenses)],
       ["Total Shared Mess Expenses", bdt(report.summary.totalSharedExpenses)],
+      ["Unpaid Fines Added to Expenses", bdt(report.summary.totalUnpaidFines ?? 0)],
       ["Total Combined Expenses", bdt(report.summary.totalExpenses)],
       ["Total Other Income", bdt(report.summary.totalOtherIncome)],
       ["Total Fines Assigned", bdt(report.summary.totalFinesAssigned)],
@@ -155,7 +159,7 @@ export function exportReportToPDF(report: ReportPayload) {
       m.fullName,
       bdt(m.openingBalance),
       bdt(m.totalDeposited),
-      bdt(m.totalDailySpent),
+      bdt(m.totalExpense ?? m.totalDailySpent),
       bdt(m.outstandingFines),
       bdt(m.availableBalance),
     ]),
@@ -213,6 +217,7 @@ export function exportReportToExcel(report: ReportPayload) {
     ["Total Deposit Refunds", report.summary.totalRefunded ?? 0],
     ["Total Daily Member Spending", report.summary.totalDailyExpenses],
     ["Total Shared Mess Expenses", report.summary.totalSharedExpenses],
+    ["Unpaid Fines Added to Expenses", report.summary.totalUnpaidFines ?? 0],
     ["Total Combined Expenses", report.summary.totalExpenses],
     ["Total Other Income", report.summary.totalOtherIncome],
     ["Total Fines Assigned", report.summary.totalFinesAssigned],
@@ -231,6 +236,8 @@ export function exportReportToExcel(report: ReportPayload) {
       "Opening Balance (BDT)": m.openingBalance,
       "Deposited (BDT)": m.totalDeposited,
       "Daily Spent (BDT)": m.totalDailySpent,
+      "Unpaid Fine in Expense (BDT)": m.unpaidFinesInScope ?? 0,
+      "Total Expense (BDT)": m.totalExpense ?? m.totalDailySpent,
       "Fines Assigned (BDT)": m.totalFines,
       "Fines Paid (BDT)": m.totalFinesPaid,
       "Outstanding Fines (BDT)": m.outstandingFines,

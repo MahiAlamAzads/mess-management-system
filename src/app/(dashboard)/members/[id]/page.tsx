@@ -27,6 +27,8 @@ interface MemberProfileResponse {
     totalRefunded: number;
     totalDeposited: number;
     totalDailySpent: number;
+    unpaidFinesInScope?: number;
+    totalExpense?: number;
     totalFines: number;
     totalFinesPaid: number;
     outstandingFines: number;
@@ -182,7 +184,15 @@ export default function MemberProfilePage() {
               }
               tone="positive"
             />
-            <SummaryTile label="Total Daily Spending" value={formatTaka(m.totalDailySpent)} />
+            <SummaryTile
+              label="Total Expense"
+              value={formatTaka(m.totalExpense ?? m.totalDailySpent)}
+              sub={
+                (m.unpaidFinesInScope ?? 0) > 0
+                  ? `Daily ${formatTaka(m.totalDailySpent)} + Unpaid Fine ${formatTaka(m.unpaidFinesInScope ?? 0)}`
+                  : "Daily spending"
+              }
+            />
             <SummaryTile
               label="Fine Outstanding"
               value={formatTaka(m.outstandingFines)}
