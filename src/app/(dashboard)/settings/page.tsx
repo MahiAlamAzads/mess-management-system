@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarRange, CheckCircle2, KeyRound, Plus, Trash2 } from "lucide-react";
+import { CalendarRange, CheckCircle2, Eye, EyeOff, KeyRound, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { LanguageToggle, useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
@@ -41,6 +41,9 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPass, setShowCurrentPass] = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [savingPass, setSavingPass] = useState(false);
 
   const loadPeriods = useCallback(async () => {
@@ -319,47 +322,107 @@ export default function SettingsPage() {
               <label htmlFor="cur-pass" className="block text-sm font-semibold">
                 {bi("Current Password", "বর্তমান পাসওয়ার্ড")}
               </label>
-              <input
-                id="cur-pass"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full"
-              />
+              <div className="relative">
+                <input
+                  id="cur-pass"
+                  type={showCurrentPass ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full !pr-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPass((v) => !v)}
+                  aria-pressed={showCurrentPass}
+                  aria-label={
+                    showCurrentPass
+                      ? bi("Hide current password", "বর্তমান পাসওয়ার্ড লুকান")
+                      : bi("Show current password", "বর্তমান পাসওয়ার্ড দেখুন")
+                  }
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg hover:opacity-80 cursor-pointer"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {showCurrentPass ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1">
               <label htmlFor="new-pass" className="block text-sm font-semibold">
                 {bi("New Password (8+ characters)", "নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)")}
               </label>
-              <input
-                id="new-pass"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full"
-              />
+              <div className="relative">
+                <input
+                  id="new-pass"
+                  type={showNewPass ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full !pr-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPass((v) => !v)}
+                  aria-pressed={showNewPass}
+                  aria-label={
+                    showNewPass
+                      ? bi("Hide new password", "নতুন পাসওয়ার্ড লুকান")
+                      : bi("Show new password", "নতুন পাসওয়ার্ড দেখুন")
+                  }
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg hover:opacity-80 cursor-pointer"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {showNewPass ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-1">
               <label htmlFor="confirm-pass" className="block text-sm font-semibold">
                 {bi("Confirm New Password", "নতুন পাসওয়ার্ড নিশ্চিত করুন")}
               </label>
-              <input
-                id="confirm-pass"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full"
-              />
+              <div className="relative">
+                <input
+                  id="confirm-pass"
+                  type={showConfirmPass ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full !pr-12"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPass((v) => !v)}
+                  aria-pressed={showConfirmPass}
+                  aria-label={
+                    showConfirmPass
+                      ? bi("Hide confirm password", "নিশ্চিত পাসওয়ার্ড লুকান")
+                      : bi("Show confirm password", "নিশ্চিত পাসওয়ার্ড দেখুন")
+                  }
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg hover:opacity-80 cursor-pointer"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {showConfirmPass ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <button type="submit" disabled={savingPass} className="btn btn-primary">
