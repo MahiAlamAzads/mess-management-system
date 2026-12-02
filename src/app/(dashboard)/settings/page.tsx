@@ -1,0 +1,433 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { CalendarRange, CheckCircle2, KeyRound, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ModalDialog } from "@/components/ModalDialog";
+import { StatusBadge } from "@/components/StatusBadge";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { FeedbackMessage, ToastBanner } from "@/components/ToastBanner";
+import { formatDateDisplay, getTodayISO } from "@/lib/money";
+
+interface PeriodItem {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+  notes: string | null;
+}
+
+export default function SettingsPage() {
+  const [periods, setPeriods] = useState<PeriodItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+
+  // Add Period modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [startDate, setStartDate] = useState(getTodayISO().slice(0, 8) + "01");
+  const [endDate, setEndDate] = useState(getTodayISO());
+  const [isActive, setIsActive] = useState(true);
+  const [notes, setNotes] = useState("");
+  const [savingPeriod, setSavingPeriod] = useState(false);
+
+  const [deletingPeriod, setDeletingPeriod] = useState<PeriodItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Password change
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPass, setSavingPass] = useState(false);
+
+  const loadPeriods = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/periods");
+      const json = await res.json();
+      if (res.ok) {
+        setPeriods(json.periods || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPeriods();
+  }, [loadPeriods]);
+
+  const handleCreatePeriod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPeriod(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/periods", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, startDate, endDate, isActive, notes }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "error", text: json.error || "Failed to create period." });
+        return;
+      }
+      setModalOpen(false);
+      setName("");
+      setNotes("");
+      setFeedback({ type: "success", text: `Created mess billing period "${name}".` });
+      await loadPeriods();
+    } finally {
+      setSavingPeriod(false);
+    }
+  };
+
+  const handleSetActive = async (period: PeriodItem) => {
+    const res = await fetch(`/api/periods/${period.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: true }),
+    });
+    if (res.ok) {
+      setFeedback({ type: "success", text: `"${period.name}" is now the active mess period.` });
+      await loadPeriods();
+    }
+  };
+
+  const handleDeletePeriod = async () => {
+    if (!deletingPeriod) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/periods/${deletingPeriod.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setDeletingPeriod(null);
+        setFeedback({ type: "success", text: "Billing period deleted." });
+        await loadPeriods();
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (newPassword !== confirmPassword) {
+      setFeedback({ type: "error", text: "New passwords do not match." });
+      return;
+    }
+    setSavingPass(true);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "error", text: json.error || "Failed to update password." });
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setFeedback({ type: "success", text: "Admin password updated successfully." });
+    } finally {
+      setSavingPass(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+          Settings & Mess Periods
+        </h1>
+        <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
+          Configure custom mess billing months (e.g., 1st–31st or 25th–24th), theme preferences, and admin security.
+        </p>
+      </div>
+
+      <ToastBanner feedback={feedback} onDismiss={() => setFeedback(null)} />
+
+      {/* Configurable Mess Months / Billing Periods */}
+      <section className="card p-5 sm:p-6 space-y-4" aria-labelledby="periods-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="periods-heading" className="text-lg font-bold flex items-center gap-2">
+              <CalendarRange className="w-5 h-5" style={{ color: "var(--accent)" }} aria-hidden="true" />
+              <span>Configurable Mess Months & Billing Periods</span>
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+              Define standard monthly cycles or custom billing date ranges. Balances carry forward automatically.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="btn btn-primary btn-sm"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>New Billing Period</span>
+          </button>
+        </div>
+
+        <div className="table-wrapper">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Period Name</th>
+                <th scope="col">Date Range</th>
+                <th scope="col">Status</th>
+                <th scope="col">Notes</th>
+                <th scope="col" className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {periods.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                    {loading
+                      ? "Loading periods..."
+                      : "No custom periods configured yet. Create one to scope dashboard and reports."}
+                  </td>
+                </tr>
+              ) : (
+                periods.map((p) => (
+                  <tr key={p.id}>
+                    <th scope="row" className="font-semibold">{p.name}</th>
+                    <td className="whitespace-nowrap">
+                      {formatDateDisplay(p.startDate)} – {formatDateDisplay(p.endDate)}
+                    </td>
+                    <td>
+                      <StatusBadge
+                        variant={p.isActive ? "active" : "inactive"}
+                        label={p.isActive ? "Active Default" : "Archived"}
+                      />
+                    </td>
+                    <td style={{ color: "var(--text-secondary)" }}>{p.notes || "—"}</td>
+                    <td className="text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        {!p.isActive && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetActive(p)}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Set Active</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDeletingPeriod(p)}
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: "var(--danger)" }}
+                          aria-label={`Delete period ${p.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Appearance Settings */}
+        <section className="card p-5 sm:p-6 space-y-4" aria-labelledby="appearance-heading">
+          <div>
+            <h2 id="appearance-heading" className="text-lg font-bold">
+              Appearance
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+              Follow your operating system automatically or pin Light / Dark mode.
+            </p>
+          </div>
+          <ThemeToggle mode="tri-state" />
+        </section>
+
+        {/* Admin Password Update */}
+        <section className="card p-5 sm:p-6 space-y-4" aria-labelledby="security-heading">
+          <div>
+            <h2 id="security-heading" className="text-lg font-bold flex items-center gap-2">
+              <KeyRound className="w-5 h-5" style={{ color: "var(--accent)" }} aria-hidden="true" />
+              <span>Admin Security</span>
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+              Update your administrator login password.
+            </p>
+          </div>
+
+          <form onSubmit={handleChangePassword} className="space-y-3">
+            <div className="space-y-1">
+              <label htmlFor="cur-pass" className="block text-sm font-semibold">
+                Current Password
+              </label>
+              <input
+                id="cur-pass"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="new-pass" className="block text-sm font-semibold">
+                New Password (8+ characters)
+              </label>
+              <input
+                id="new-pass"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="confirm-pass" className="block text-sm font-semibold">
+                Confirm New Password
+              </label>
+              <input
+                id="confirm-pass"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full"
+              />
+            </div>
+
+            <button type="submit" disabled={savingPass} className="btn btn-primary">
+              {savingPass ? "Updating..." : "Update Password"}
+            </button>
+          </form>
+        </section>
+      </div>
+
+      {/* New Period Modal */}
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Create Mess Billing Period"
+        description="Configure a monthly or custom billing window for calculating mess summaries."
+      >
+        <form onSubmit={handleCreatePeriod} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="period-name" className="block text-sm font-semibold">
+              Period Name <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="period-name"
+              type="text"
+              required
+              minLength={2}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., January 2027 or Dec 15 – Jan 14"
+              className="w-full"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label htmlFor="period-start" className="block text-sm font-semibold">
+                Start Date <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="period-start"
+                type="date"
+                required
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="period-end" className="block text-sm font-semibold">
+                End Date <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="period-end"
+                type="date"
+                required
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="period-notes" className="block text-sm font-semibold">
+              Notes (optional)
+            </label>
+            <input
+              id="period-notes"
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional description"
+              className="w-full"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <input
+              id="period-active"
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="!min-h-0 w-5 h-5"
+            />
+            <label htmlFor="period-active" className="text-sm font-medium">
+              Set as the active default mess period
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="btn btn-secondary"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={savingPeriod} className="btn btn-primary">
+              {savingPeriod ? "Creating..." : "Create Period"}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ConfirmDialog
+        open={Boolean(deletingPeriod)}
+        onClose={() => setDeletingPeriod(null)}
+        onConfirm={handleDeletePeriod}
+        loading={deleting}
+        title="Delete Billing Period?"
+        message={
+          deletingPeriod
+            ? `Delete "${deletingPeriod.name}"? This only removes the period preset; no financial transactions will be deleted.`
+            : ""
+        }
+      />
+    </div>
+  );
+}

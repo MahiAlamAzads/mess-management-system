@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
+import "./globals.css";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: {
+    default: "MessKhata · Mess Management System",
+    template: "%s · MessKhata",
+  },
+  description:
+    "Modern Mess Management System for tracking daily expenses, member deposits, fines, shared utilities, and individual balances in Bangladeshi Taka (৳).",
+};
+
+const themeInitScript = `
+(function(){
+  try {
+    var saved = localStorage.getItem("color-scheme");
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta && (saved === "light" || saved === "dark")) {
+      meta.setAttribute("content", saved);
+    }
+  } catch (e) {}
+})();
+`;
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className={plusJakarta.variable}>
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}

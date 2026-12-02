@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: mess-management-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mess_password_123
+      POSTGRES_DB: mess_management
+    ports:
+      - "5432:5432"
+    volumes:
+      - mess_pg_data:/var/lib/postgresql/data
+
+volumes:
+  mess_pg_data:
