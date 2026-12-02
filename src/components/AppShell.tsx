@@ -17,18 +17,19 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { LanguageToggle, useLang } from "./LanguageProvider";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: Home },
-  { href: "/daily-expenses", label: "Daily Expenses", icon: CalendarRange },
-  { href: "/members", label: "Members", icon: Users },
-  { href: "/deposits", label: "Deposits (জমা / ফেরত)", icon: Wallet },
-  { href: "/fines", label: "Fines (জরিমানা)", icon: AlertOctagon },
-  { href: "/other-transactions", label: "Shared & Other", icon: ReceiptText },
-  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-  { href: "/reports", label: "Monthly Reports", icon: FileSpreadsheet },
-  { href: "/settings", label: "Settings & Periods", icon: Settings },
+  { href: "/", en: "Dashboard", bn: "ড্যাশবোর্ড", icon: Home },
+  { href: "/daily-expenses", en: "Daily Expenses", bn: "দৈনিক খরচ", icon: CalendarRange },
+  { href: "/members", en: "Members", bn: "সদস্যবৃন্দ", icon: Users },
+  { href: "/deposits", en: "Deposits & Refunds", bn: "টাকা জমা ও ফেরত", icon: Wallet },
+  { href: "/fines", en: "Fines", bn: "জরিমানা", icon: AlertOctagon },
+  { href: "/other-transactions", en: "Shared & Other", bn: "শেয়ার্ড খরচ ও আয়", icon: ReceiptText },
+  { href: "/transactions", en: "Transactions", bn: "লেনদেনের ইতিহাস", icon: ArrowLeftRight },
+  { href: "/reports", en: "Monthly Reports", bn: "মাসিক রিপোর্ট", icon: FileSpreadsheet },
+  { href: "/settings", en: "Settings & Periods", bn: "সেটিংস ও মাস", icon: Settings },
 ];
 
 export function AppShell({
@@ -40,6 +41,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { bi } = useLang();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -87,7 +89,7 @@ export function AppShell({
               }}
             >
               <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>{item.label}</span>
+              <span>{bi(item.en, item.bn)}</span>
             </Link>
           </li>
         );
@@ -122,10 +124,10 @@ export function AppShell({
           </div>
           <div className="min-w-0">
             <div className="font-extrabold text-base tracking-tight truncate">
-              MessKhata
+              {bi("MessKhata", "মেসখাতা")}
             </div>
             <div className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-              Mess Management System
+              {bi("Mess Management System", "মেস ম্যানেজমেন্ট সিস্টেম")}
             </div>
           </div>
         </div>
@@ -145,17 +147,22 @@ export function AppShell({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageToggle mode="compact" />
             <ThemeToggle mode="compact" />
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={signingOut}
-              className="btn btn-secondary btn-sm flex-1"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-              <span>{signingOut ? "Signing out..." : "Sign out"}</span>
-            </button>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={signingOut}
+            className="btn btn-secondary btn-sm w-full"
+          >
+            <LogOut className="w-4 h-4" aria-hidden="true" />
+            <span>
+              {signingOut
+                ? bi("Signing out...", "সাইন আউট হচ্ছে...")
+                : bi("Sign out", "সাইন আউট")}
+            </span>
+          </button>
         </div>
       </aside>
 
@@ -191,13 +198,14 @@ export function AppShell({
         </div>
 
         <div className="flex items-center gap-2">
+          <LanguageToggle mode="compact" />
           <ThemeToggle mode="compact" />
           <button
             type="button"
             onClick={handleLogout}
             disabled={signingOut}
             className="btn btn-ghost btn-sm !p-2 !min-w-[44px] !min-h-[44px]"
-            aria-label="Sign out"
+            aria-label={bi("Sign out", "সাইন আউট")}
           >
             <LogOut className="w-5 h-5" aria-hidden="true" />
           </button>

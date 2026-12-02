@@ -431,69 +431,74 @@ async function renderBanglaTablePDF(config: BanglaPdfTableConfig): Promise<void>
 
 export async function exportMembersToPDF(
   members: MemberExportRow[],
-  meta: { scopeLabel: string; filterSummary: string }
+  meta: { scopeLabel: string; filterSummary: string; lang?: "en" | "bn" }
 ): Promise<void> {
+  const isBn = meta.lang === "bn";
   let carryPaisa = 0;
   let depPaisa = 0;
   let expPaisa = 0;
-  let finePaisa = 0;
   let balPaisa = 0;
 
   for (const m of members) {
     carryPaisa += toPaisa(m.previousMonthCarry);
     depPaisa += toPaisa(m.totalDeposited);
     expPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
-    finePaisa += toPaisa(m.outstandingFines);
     balPaisa += toPaisa(m.availableBalance);
   }
 
   await renderBanglaTablePDF({
     filename: `mess-members-${slugify(meta.scopeLabel)}.pdf`,
-    title: "MessKhata — Member Financial Ledger",
-    subtitle: `Period: ${meta.scopeLabel} · ${meta.filterSummary} (${members.length} members)`,
+    title: isBn
+      ? "মেসখাতা — সদস্য আর্থিক লেজার"
+      : "MessKhata — Member Financial Ledger",
+    subtitle: isBn
+      ? `সময়কাল: ${meta.scopeLabel} · ${meta.filterSummary} (${members.length} জন সদস্য)`
+      : `Period: ${meta.scopeLabel} · ${meta.filterSummary} (${members.length} members)`,
     summaryCards: [
       {
-        label: "Prev. Carry",
+        label: isBn ? "আগের জের" : "Prev. Carry",
         value: formatTaka(fromPaisa(carryPaisa), { showSign: true }),
         color: carryPaisa < 0 ? "#b91c1c" : carryPaisa > 0 ? "#047857" : "#0f172a",
       },
       {
-        label: "Deposited",
+        label: isBn ? "মোট জমা" : "Deposited",
         value: formatTaka(fromPaisa(depPaisa)),
         color: "#047857",
       },
       {
-        label: "Total Expense",
+        label: isBn ? "মোট খরচ (জরিমানাসহ)" : "Total Expense",
         value: formatTaka(fromPaisa(expPaisa)),
       },
       {
-        label: "Fine Due",
-        value: formatTaka(fromPaisa(finePaisa)),
-        color: finePaisa > 0 ? "#b91c1c" : "#0f172a",
-      },
-      {
-        label: "Available Balance",
+        label: isBn ? "বর্তমান ব্যালেন্স" : "Available Balance",
         value: formatTaka(fromPaisa(balPaisa)),
         color: balPaisa < 0 ? "#b91c1c" : "#047857",
       },
     ],
     columns: [
       { label: "#", widthRatio: 0.06, align: "center" },
-      { label: "Member (সদস্য)", widthRatio: 0.25, align: "left" },
-      { label: "Status", widthRatio: 0.09, align: "center" },
-      { label: "Prev. Carry", widthRatio: 0.12, align: "right" },
-      { label: "Deposited", widthRatio: 0.12, align: "right" },
-      { label: "Expense", widthRatio: 0.12, align: "right" },
-      { label: "Fine Due", widthRatio: 0.10, align: "right" },
-      { label: "Balance", widthRatio: 0.14, align: "right" },
+      { label: isBn ? "সদস্য" : "Member (সদস্য)", widthRatio: 0.28, align: "left" },
+      { label: isBn ? "অবস্থা" : "Status", widthRatio: 0.1, align: "center" },
+      { label: isBn ? "আগের জের" : "Prev. Carry", widthRatio: 0.13, align: "right" },
+      { label: isBn ? "মোট জমা" : "Deposited", widthRatio: 0.14, align: "right" },
+      { label: isBn ? "মোট খরচ" : "Total Expense", widthRatio: 0.14, align: "right" },
+      { label: isBn ? "ব্যালেন্স" : "Balance", widthRatio: 0.15, align: "right" },
     ],
     rows: members.map((m, idx) => {
       const exp = m.totalExpense ?? m.totalDailySpent;
+      const unpaid = m.unpaidFinesInScope ?? 0;
       return [
         { text: `${idx + 1}`, color: "#64748b" },
         { text: m.fullName, bold: true },
         {
-          text: m.status === "ACTIVE" ? "Active" : "Inactive",
+          text:
+            m.status === "ACTIVE"
+              ? isBn
+                ? "সক্রিয়"
+                : "Active"
+              : isBn
+                ? "নিষ্ক্রিয়"
+                : "Inactive",
           color: m.status === "ACTIVE" ? "#047857" : "#64748b",
         },
         {
@@ -506,10 +511,11 @@ export async function exportMembersToPDF(
                 : "#64748b",
         },
         { text: formatTaka(m.totalDeposited) },
-        { text: formatTaka(exp) },
         {
-          text: formatTaka(m.outstandingFines),
-          color: m.outstandingFines > 0 ? "#b91c1c" : "#64748b",
+          text:
+            unpaid > 0
+              ? `${formatTaka(exp)} (+${formatTaka(unpaid)} ${isBn ? "জরি." : "fine"})`
+              : formatTaka(exp),
         },
         {
           text: formatTaka(m.availableBalance),
@@ -520,7 +526,7 @@ export async function exportMembersToPDF(
     }),
     footerRow: [
       { text: "" },
-      { text: `Total (${members.length})`, bold: true },
+      { text: isBn ? `মোট (${members.length} জন)` : `Total (${members.length})`, bold: true },
       { text: "" },
       {
         text: formatTaka(fromPaisa(carryPaisa), { showSign: true }),
@@ -528,10 +534,6 @@ export async function exportMembersToPDF(
       },
       { text: formatTaka(fromPaisa(depPaisa)), color: "#047857" },
       { text: formatTaka(fromPaisa(expPaisa)) },
-      {
-        text: formatTaka(fromPaisa(finePaisa)),
-        color: finePaisa > 0 ? "#b91c1c" : "#0f172a",
-      },
       {
         text: formatTaka(fromPaisa(balPaisa)),
         color: balPaisa < 0 ? "#b91c1c" : "#047857",
@@ -542,8 +544,9 @@ export async function exportMembersToPDF(
 
 export function exportMembersToExcel(
   members: MemberExportRow[],
-  meta: { scopeLabel: string; filterSummary: string }
+  meta: { scopeLabel: string; filterSummary: string; lang?: "en" | "bn" }
 ): void {
+  const isBn = meta.lang === "bn";
   const wb = XLSX.utils.book_new();
 
   let carryPaisa = 0;
@@ -551,7 +554,6 @@ export function exportMembersToExcel(
   let dailyPaisa = 0;
   let unpaidFinePaisa = 0;
   let expPaisa = 0;
-  let fineDuePaisa = 0;
   let balPaisa = 0;
 
   const rows = members.map((m, idx) => {
@@ -562,8 +564,22 @@ export function exportMembersToExcel(
     dailyPaisa += toPaisa(m.totalDailySpent);
     unpaidFinePaisa += toPaisa(unpaidInScope);
     expPaisa += toPaisa(totalExp);
-    fineDuePaisa += toPaisa(m.outstandingFines);
     balPaisa += toPaisa(m.availableBalance);
+
+    if (isBn) {
+      return {
+        "ক্রমিক": idx + 1,
+        "সদস্য": m.fullName,
+        "ফোন": m.phone ?? "",
+        "অবস্থা": m.status === "ACTIVE" ? "সক্রিয়" : "নিষ্ক্রিয়",
+        "আগের জের (৳)": m.previousMonthCarry,
+        "মোট জমা (৳)": m.totalDeposited,
+        "দৈনিক খরচ (৳)": m.totalDailySpent,
+        "অপরিশোধিত জরিমানা (৳)": unpaidInScope,
+        "মোট খরচ (৳)": totalExp,
+        "বর্তমান ব্যালেন্স (৳)": m.availableBalance,
+      };
+    }
 
     return {
       "#": idx + 1,
@@ -575,28 +591,41 @@ export function exportMembersToExcel(
       "Daily Spent (৳)": m.totalDailySpent,
       "Unpaid Fine in Expense (৳)": unpaidInScope,
       "Total Expense (৳)": totalExp,
-      "Fine Due (৳)": m.outstandingFines,
       "Available Balance (৳)": m.availableBalance,
     };
   });
 
-  rows.push({
-    "#": members.length,
-    "Member (সদস্য)": "TOTAL (মোট)",
-    Phone: "",
-    Status: "",
-    "Prev. Carry (৳)": fromPaisa(carryPaisa),
-    "Deposited (৳)": fromPaisa(depPaisa),
-    "Daily Spent (৳)": fromPaisa(dailyPaisa),
-    "Unpaid Fine in Expense (৳)": fromPaisa(unpaidFinePaisa),
-    "Total Expense (৳)": fromPaisa(expPaisa),
-    "Fine Due (৳)": fromPaisa(fineDuePaisa),
-    "Available Balance (৳)": fromPaisa(balPaisa),
-  });
+  if (isBn) {
+    rows.push({
+      "ক্রমিক": members.length,
+      "সদস্য": "মোট",
+      "ফোন": "",
+      "অবস্থা": "",
+      "আগের জের (৳)": fromPaisa(carryPaisa),
+      "মোট জমা (৳)": fromPaisa(depPaisa),
+      "দৈনিক খরচ (৳)": fromPaisa(dailyPaisa),
+      "অপরিশোধিত জরিমানা (৳)": fromPaisa(unpaidFinePaisa),
+      "মোট খরচ (৳)": fromPaisa(expPaisa),
+      "বর্তমান ব্যালেন্স (৳)": fromPaisa(balPaisa),
+    });
+  } else {
+    rows.push({
+      "#": members.length,
+      "Member (সদস্য)": "TOTAL (মোট)",
+      Phone: "",
+      Status: "",
+      "Prev. Carry (৳)": fromPaisa(carryPaisa),
+      "Deposited (৳)": fromPaisa(depPaisa),
+      "Daily Spent (৳)": fromPaisa(dailyPaisa),
+      "Unpaid Fine in Expense (৳)": fromPaisa(unpaidFinePaisa),
+      "Total Expense (৳)": fromPaisa(expPaisa),
+      "Available Balance (৳)": fromPaisa(balPaisa),
+    });
+  }
 
   const ws = XLSX.utils.json_to_sheet(rows);
   ws["!cols"] = [
-    { wch: 5 },
+    { wch: 6 },
     { wch: 24 },
     { wch: 15 },
     { wch: 10 },
@@ -605,122 +634,146 @@ export function exportMembersToExcel(
     { wch: 15 },
     { wch: 22 },
     { wch: 16 },
-    { wch: 13 },
     { wch: 18 },
   ];
-  XLSX.utils.book_append_sheet(wb, ws, "Members Ledger");
+  XLSX.utils.book_append_sheet(wb, ws, isBn ? "সদস্য লেজার" : "Members Ledger");
 
-  const metaSheet = XLSX.utils.aoa_to_sheet([
-    ["MessKhata — Member Financial Ledger"],
-    ["Period", meta.scopeLabel],
-    ["Filter", meta.filterSummary],
-    ["Exported Members", members.length],
-    ["Total Prev. Carry (৳)", fromPaisa(carryPaisa)],
-    ["Total Deposited (৳)", fromPaisa(depPaisa)],
-    ["Total Expense (৳)", fromPaisa(expPaisa)],
-    ["Total Fine Due (৳)", fromPaisa(fineDuePaisa)],
-    ["Total Available Balance (৳)", fromPaisa(balPaisa)],
-  ]);
+  const metaSheet = XLSX.utils.aoa_to_sheet(
+    isBn
+      ? [
+          ["মেসখাতা — সদস্য আর্থিক লেজার"],
+          ["সময়কাল", meta.scopeLabel],
+          ["ফিল্টার", meta.filterSummary],
+          ["মোট সদস্য", members.length],
+          ["আগের জের (৳)", fromPaisa(carryPaisa)],
+          ["মোট জমা (৳)", fromPaisa(depPaisa)],
+          ["মোট খরচ (৳)", fromPaisa(expPaisa)],
+          ["বর্তমান ব্যালেন্স (৳)", fromPaisa(balPaisa)],
+        ]
+      : [
+          ["MessKhata — Member Financial Ledger"],
+          ["Period", meta.scopeLabel],
+          ["Filter", meta.filterSummary],
+          ["Exported Members", members.length],
+          ["Total Prev. Carry (৳)", fromPaisa(carryPaisa)],
+          ["Total Deposited (৳)", fromPaisa(depPaisa)],
+          ["Total Expense (৳)", fromPaisa(expPaisa)],
+          ["Total Available Balance (৳)", fromPaisa(balPaisa)],
+        ]
+  );
   metaSheet["!cols"] = [{ wch: 26 }, { wch: 36 }];
-  XLSX.utils.book_append_sheet(wb, metaSheet, "Summary");
+  XLSX.utils.book_append_sheet(wb, metaSheet, isBn ? "সারসংক্ষেপ" : "Summary");
 
   XLSX.writeFile(wb, `mess-members-${slugify(meta.scopeLabel)}.xlsx`);
 }
 
-export async function exportReportToPDF(report: ReportPayload): Promise<void> {
+export async function exportReportToPDF(
+  report: ReportPayload,
+  lang: "en" | "bn" = "en"
+): Promise<void> {
+  const isBn = lang === "bn";
   const dateRange =
     report.scope.startISO && report.scope.endISO
       ? `${report.scope.startISO} to ${report.scope.endISO}`
-      : "All Time";
+      : isBn
+        ? "সব সময়"
+        : "All Time";
 
   let carryPaisa = 0;
   let depPaisa = 0;
   let expPaisa = 0;
-  let finePaisa = 0;
   let balPaisa = 0;
 
   for (const m of report.memberBreakdown) {
     carryPaisa += toPaisa(m.previousMonthCarry ?? 0);
     depPaisa += toPaisa(m.totalDeposited);
     expPaisa += toPaisa(m.totalExpense ?? m.totalDailySpent);
-    finePaisa += toPaisa(m.outstandingFines);
     balPaisa += toPaisa(m.availableBalance);
   }
 
   await renderBanglaTablePDF({
     filename: `mess-report-${slugify(report.scope.label)}.pdf`,
-    title: "MessKhata — Monthly Financial Report",
-    subtitle: `Period: ${report.scope.label} (${dateRange}) · Active Members: ${report.summary.activeMembers}/${report.summary.totalMembers}`,
+    title: isBn
+      ? "মেসখাতা — মাসিক আর্থিক রিপোর্ট"
+      : "MessKhata — Monthly Financial Report",
+    subtitle: isBn
+      ? `সময়কাল: ${report.scope.label} (${dateRange}) · সক্রিয় সদস্য: ${report.summary.activeMembers}/${report.summary.totalMembers}`
+      : `Period: ${report.scope.label} (${dateRange}) · Active Members: ${report.summary.activeMembers}/${report.summary.totalMembers}`,
     summaryCards: [
       {
-        label: "Net Deposits",
+        label: isBn ? "নিট জমা" : "Net Deposits",
         value: formatTaka(report.summary.totalDeposited),
         color: "#047857",
       },
       {
-        label: "Total Expenses",
+        label: isBn ? "মোট খরচ" : "Total Expenses",
         value: formatTaka(report.summary.totalExpenses),
       },
       {
-        label: "Shared Bills",
+        label: isBn ? "শেয়ার্ড বিল" : "Shared Bills",
         value: formatTaka(report.summary.totalSharedExpenses),
       },
       {
-        label: "Fines Collected",
+        label: isBn ? "জরিমানা আদায়" : "Fines Collected",
         value: formatTaka(report.summary.totalFinesCollected),
       },
       {
-        label: "Mess Fund Left",
+        label: isBn ? "মেস ফান্ড অবশিষ্ট" : "Mess Fund Left",
         value: formatTaka(report.summary.totalMoneyRemaining),
         color: report.summary.totalMoneyRemaining < 0 ? "#b91c1c" : "#047857",
       },
     ],
     columns: [
       { label: "#", widthRatio: 0.06, align: "center" },
-      { label: "Member (সদস্য)", widthRatio: 0.26, align: "left" },
-      { label: "Prev. Carry", widthRatio: 0.13, align: "right" },
-      { label: "Deposited", widthRatio: 0.13, align: "right" },
-      { label: "Total Expense", widthRatio: 0.14, align: "right" },
-      { label: "Fine Due", widthRatio: 0.12, align: "right" },
-      { label: "Balance", widthRatio: 0.16, align: "right" },
+      { label: isBn ? "সদস্য" : "Member (সদস্য)", widthRatio: 0.3, align: "left" },
+      { label: isBn ? "আগের জের" : "Prev. Carry", widthRatio: 0.15, align: "right" },
+      { label: isBn ? "মোট জমা" : "Deposited", widthRatio: 0.16, align: "right" },
+      { label: isBn ? "মোট খরচ" : "Total Expense", widthRatio: 0.16, align: "right" },
+      { label: isBn ? "ব্যালেন্স" : "Balance", widthRatio: 0.17, align: "right" },
     ],
-    rows: report.memberBreakdown.map((m, idx) => [
-      { text: `${idx + 1}`, color: "#64748b" },
-      { text: m.fullName, bold: true },
-      {
-        text: formatTaka(m.previousMonthCarry ?? 0, { showSign: true }),
-        color:
-          (m.previousMonthCarry ?? 0) < 0
-            ? "#b91c1c"
-            : (m.previousMonthCarry ?? 0) > 0
-              ? "#047857"
-              : "#64748b",
-      },
-      { text: formatTaka(m.totalDeposited) },
-      { text: formatTaka(m.totalExpense ?? m.totalDailySpent) },
-      {
-        text: formatTaka(m.outstandingFines),
-        color: m.outstandingFines > 0 ? "#b91c1c" : "#64748b",
-      },
-      {
-        text: formatTaka(m.availableBalance),
-        color: m.availableBalance < 0 ? "#b91c1c" : "#047857",
-        bold: true,
-      },
-    ]),
+    rows: report.memberBreakdown.map((m, idx) => {
+      const exp = m.totalExpense ?? m.totalDailySpent;
+      const unpaid = m.unpaidFinesInScope ?? 0;
+      return [
+        { text: `${idx + 1}`, color: "#64748b" },
+        { text: m.fullName, bold: true },
+        {
+          text: formatTaka(m.previousMonthCarry ?? 0, { showSign: true }),
+          color:
+            (m.previousMonthCarry ?? 0) < 0
+              ? "#b91c1c"
+              : (m.previousMonthCarry ?? 0) > 0
+                ? "#047857"
+                : "#64748b",
+        },
+        { text: formatTaka(m.totalDeposited) },
+        {
+          text:
+            unpaid > 0
+              ? `${formatTaka(exp)} (+${formatTaka(unpaid)} ${isBn ? "জরি." : "fine"})`
+              : formatTaka(exp),
+        },
+        {
+          text: formatTaka(m.availableBalance),
+          color: m.availableBalance < 0 ? "#b91c1c" : "#047857",
+          bold: true,
+        },
+      ];
+    }),
     footerRow: [
       { text: "" },
-      { text: `Total (${report.memberBreakdown.length})`, bold: true },
+      {
+        text: isBn
+          ? `মোট (${report.memberBreakdown.length} জন)`
+          : `Total (${report.memberBreakdown.length})`,
+        bold: true,
+      },
       {
         text: formatTaka(fromPaisa(carryPaisa), { showSign: true }),
         color: carryPaisa < 0 ? "#b91c1c" : "#047857",
       },
       { text: formatTaka(fromPaisa(depPaisa)), color: "#047857" },
       { text: formatTaka(fromPaisa(expPaisa)) },
-      {
-        text: formatTaka(fromPaisa(finePaisa)),
-        color: finePaisa > 0 ? "#b91c1c" : "#0f172a",
-      },
       {
         text: formatTaka(fromPaisa(balPaisa)),
         color: balPaisa < 0 ? "#b91c1c" : "#047857",

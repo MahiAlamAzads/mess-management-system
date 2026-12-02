@@ -3,12 +3,14 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { LanguageToggle, useLang } from "@/components/LanguageProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/";
+  const { bi } = useLang();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +44,8 @@ function LoginForm() {
 
   return (
     <div className="min-h-dvh flex flex-col justify-between p-4 sm:p-6">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <LanguageToggle mode="compact" />
         <ThemeToggle mode="compact" />
       </div>
 
@@ -57,9 +60,11 @@ function LoginForm() {
               ৳
             </div>
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">MessKhata</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight">
+                {bi("MessKhata", "মেসখাতা")}
+              </h1>
               <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                Administrator Sign In
+                {bi("Administrator Sign In", "অ্যাডমিন লগইন")}
               </p>
             </div>
           </div>
@@ -82,7 +87,7 @@ function LoginForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="admin-email" className="block text-sm font-semibold">
-                Email address <span aria-hidden="true">*</span>
+                {bi("Email address", "ইমেইল ঠিকানা")} <span aria-hidden="true">*</span>
               </label>
               <div className="relative">
                 <Mail
@@ -109,7 +114,7 @@ function LoginForm() {
 
             <div className="space-y-1.5">
               <label htmlFor="admin-password" className="block text-sm font-semibold">
-                Password <span aria-hidden="true">*</span>
+                {bi("Password", "পাসওয়ার্ড")} <span aria-hidden="true">*</span>
               </label>
               <div className="relative">
                 <Lock
@@ -150,7 +155,9 @@ function LoginForm() {
               disabled={loading}
               className="btn btn-primary w-full mt-2"
             >
-              {loading ? "Signing in..." : "Sign in to Mess Dashboard"}
+              {loading
+                ? bi("Signing in...", "লগইন হচ্ছে...")
+                : bi("Sign in to Mess Dashboard", "ড্যাশবোর্ডে প্রবেশ করুন")}
             </button>
           </form>
 

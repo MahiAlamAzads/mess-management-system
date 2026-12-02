@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { useLang } from "@/components/LanguageProvider";
 import {
   PeriodOption,
   ScopeFilterValue,
@@ -27,6 +28,7 @@ interface ReportApiResponse extends ReportPayload {
 }
 
 export default function ReportsPage() {
+  const { lang, bi } = useLang();
   const [report, setReport] = useState<ReportApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,15 +77,30 @@ export default function ReportsPage() {
 
   const handleExportPDF = async () => {
     if (!report) return;
-    setExportStatus(`Generating Bangla PDF report for ${report.scope.label}...`);
-    await exportReportToPDF(report);
-    setExportStatus(`Exported PDF report for ${report.scope.label}.`);
+    setExportStatus(
+      bi(
+        `Generating Bangla PDF report for ${report.scope.label}...`,
+        `${report.scope.label}-এর PDF তৈরি হচ্ছে...`
+      )
+    );
+    await exportReportToPDF(report, lang);
+    setExportStatus(
+      bi(
+        `Exported PDF report for ${report.scope.label}.`,
+        `${report.scope.label}-এর PDF ডাউনলোড হয়েছে।`
+      )
+    );
   };
 
   const handleExportExcel = () => {
     if (!report) return;
     exportReportToExcel(report);
-    setExportStatus(`Exported Excel workbook for ${report.scope.label}.`);
+    setExportStatus(
+      bi(
+        `Exported Excel workbook for ${report.scope.label}.`,
+        `${report.scope.label}-এর Excel ডাউনলোড হয়েছে।`
+      )
+    );
   };
 
   const s = report?.summary;
@@ -93,16 +110,19 @@ export default function ReportsPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Monthly & Period Reports
+            {bi("Monthly & Period Reports", "মাসিক ও পিরিয়ড রিপোর্ট")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
             {report
-              ? `Statement for ${report.scope.label}${
+              ? `${bi("Statement for", "হিসাব বিবরণী:")} ${report.scope.label}${
                   report.scope.startISO && report.scope.endISO
                     ? ` (${formatDateDisplay(report.scope.startISO)} – ${formatDateDisplay(report.scope.endISO)})`
                     : ""
                 }`
-              : "Generate complete mess financial summaries and export to PDF or Excel."}
+              : bi(
+                  "Generate complete mess financial summaries and export to PDF or Excel.",
+                  "মেসের সম্পূর্ণ আর্থিক রিপোর্ট দেখুন এবং PDF বা Excel-এ ডাউনলোড করুন।"
+                )}
           </p>
         </div>
 
@@ -114,7 +134,7 @@ export default function ReportsPage() {
             className="btn btn-primary"
           >
             <FileText className="w-4 h-4" aria-hidden="true" />
-            <span>Export PDF</span>
+            <span>{bi("Export PDF", "PDF ডাউনলোড")}</span>
           </button>
           <button
             type="button"
@@ -123,7 +143,7 @@ export default function ReportsPage() {
             className="btn btn-secondary"
           >
             <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
-            <span>Export Excel (.xlsx)</span>
+            <span>{bi("Export Excel (.xlsx)", "Excel ডাউনলোড")}</span>
           </button>
         </div>
       </div>

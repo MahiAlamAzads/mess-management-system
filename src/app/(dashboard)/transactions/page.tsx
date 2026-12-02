@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { RotateCcw, Search } from "lucide-react";
+import { useLang } from "@/components/LanguageProvider";
 import {
   PeriodOption,
   ScopeFilterValue,
@@ -43,6 +44,7 @@ interface TransactionsResponse {
 }
 
 export default function TransactionsPage() {
+  const { bi } = useLang();
   const [data, setData] = useState<TransactionsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -101,10 +103,13 @@ export default function TransactionsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-          Transaction History
+          {bi("Transaction History", "লেনদেনের ইতিহাস")}
         </h1>
         <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-          Centralized ledger of every daily expense, deposit, fine, fine payment, shared bill, and income entry.
+          {bi(
+            "Centralized ledger of every daily expense, deposit, fine, fine payment, shared bill, and income entry.",
+            "প্রতিটি দৈনিক খরচ, জমা, ফেরত, জরিমানা, শেয়ার্ড বিল ও আয়ের পূর্ণাঙ্গ তালিকা।"
+          )}
         </p>
       </div>
 

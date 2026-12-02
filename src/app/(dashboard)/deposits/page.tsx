@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
 import {
   PeriodOption,
@@ -57,6 +58,7 @@ interface DepositsResponse {
 }
 
 export default function DepositsPage() {
+  const { bi } = useLang();
   const [data, setData] = useState<DepositsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -205,10 +207,13 @@ export default function DepositsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Deposits & Refunds (টাকা জমা / ফেরত)
+            {bi("Deposits & Refunds (টাকা জমা / ফেরত)", "টাকা জমা ও ফেরত")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Record member deposits into the mess fund or cash/mobile refunds returned to a member.
+            {bi(
+              "Record member deposits into the mess fund or cash/mobile refunds returned to a member.",
+              "মেস ফান্ডে সদস্যদের টাকা জমা এবং যেকোনো আংশিক বা পূর্ণ টাকা ফেরতের হিসাব রাখুন।"
+            )}
           </p>
         </div>
 
@@ -219,7 +224,7 @@ export default function DepositsPage() {
             className="btn btn-primary"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Deposit (জমা)</span>
+            <span>{bi("Add Deposit (জমা)", "টাকা জমা দিন")}</span>
           </button>
           <button
             type="button"
@@ -227,7 +232,7 @@ export default function DepositsPage() {
             className="btn btn-secondary"
           >
             <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-            <span>Record Refund (ফেরত)</span>
+            <span>{bi("Record Refund (ফেরত)", "টাকা ফেরত দিন")}</span>
           </button>
         </div>
       </div>

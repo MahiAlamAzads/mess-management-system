@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
 import {
   PeriodOption,
@@ -62,6 +63,7 @@ interface FinesResponse {
 }
 
 export default function FinesPage() {
+  const { bi } = useLang();
   const [data, setData] = useState<FinesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -248,16 +250,19 @@ export default function FinesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Fine Management (জরিমানা)
+            {bi("Fine Management (জরিমানা)", "জরিমানা ব্যবস্থাপনা")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Assign fines, track paid/partial/unpaid status, and collect partial or full fine payments.
+            {bi(
+              "Assign fines, track paid/partial/unpaid status, and collect partial or full fine payments.",
+              "সদস্যদের জরিমানা ধার্য করুন, পরিশোধ/আংশিক/বাকি অবস্থা দেখুন এবং জরিমানা আদায় করুন।"
+            )}
           </p>
         </div>
 
         <button type="button" onClick={openAssignFine} className="btn btn-primary">
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Assign Fine</span>
+          <span>{bi("Assign Fine", "জরিমানা যোগ করুন")}</span>
         </button>
       </div>
 

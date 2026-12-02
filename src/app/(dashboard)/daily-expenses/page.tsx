@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
 import { FeedbackMessage, ToastBanner } from "@/components/ToastBanner";
 import {
@@ -60,6 +61,7 @@ interface DailyExpensesResponse {
 }
 
 export default function DailyExpensesPage() {
+  const { bi } = useLang();
   const [selectedDate, setSelectedDate] = useState<string>(getTodayISO());
   const [selectedMonth, setSelectedMonth] = useState<string>(getTodayISO().slice(0, 7));
   const [data, setData] = useState<DailyExpensesResponse | null>(null);
@@ -273,10 +275,13 @@ export default function DailyExpensesPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Daily Expense Management
+            {bi("Daily Expense Management", "দৈনিক খরচ ব্যবস্থাপনা")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Enter all active members&apos; daily spending on one screen, navigate dates, and review monthly history.
+            {bi(
+              "Enter all active members' daily spending on one screen, navigate dates, and review monthly history.",
+              "এক স্ক্রিনেই সব সদস্যের দৈনিক খরচ লিখুন, তারিখ পরিবর্তন করুন এবং মাসিক ইতিহাস দেখুন।"
+            )}
           </p>
         </div>
 

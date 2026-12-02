@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
 import {
   PeriodOption,
@@ -97,6 +98,7 @@ type MemberSortOption =
   | "FINE_DESC";
 
 export default function MembersPage() {
+  const { lang, bi } = useLang();
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [periods, setPeriods] = useState<PeriodOption[]>([]);
   const [scopeLabel, setScopeLabel] = useState("All Time");
@@ -839,13 +841,20 @@ export default function MembersPage() {
       await exportMembersToPDF(exportRows, {
         scopeLabel,
         filterSummary: buildFilterSummary(),
+        lang,
       });
       setFeedback({
         type: "success",
-        text: `Exported Bangla-supported PDF (${exportRows.length} member${exportRows.length === 1 ? "" : "s"}).`,
+        text: bi(
+          `Exported Bangla-supported PDF (${exportRows.length} member${exportRows.length === 1 ? "" : "s"}).`,
+          `PDF ডাউনলোড সম্পন্ন হয়েছে (${exportRows.length} জন সদস্য)।`
+        ),
       });
     } catch {
-      setFeedback({ type: "error", text: "Failed to generate PDF report." });
+      setFeedback({
+        type: "error",
+        text: bi("Failed to generate PDF report.", "PDF তৈরি করা যায়নি।"),
+      });
     } finally {
       setExportingPdf(false);
     }
@@ -856,10 +865,14 @@ export default function MembersPage() {
     exportMembersToExcel(exportRows, {
       scopeLabel,
       filterSummary: buildFilterSummary(),
+      lang,
     });
     setFeedback({
       type: "success",
-      text: `Exported Excel workbook (${exportRows.length} member${exportRows.length === 1 ? "" : "s"}).`,
+      text: bi(
+        `Exported Excel workbook (${exportRows.length} member${exportRows.length === 1 ? "" : "s"}).`,
+        `Excel ডাউনলোড সম্পন্ন হয়েছে (${exportRows.length} জন সদস্য)।`
+      ),
     });
   };
 
@@ -918,10 +931,13 @@ export default function MembersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Members
+            {bi("Members", "সদস্যবৃন্দ")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Drag the handle to sort members in your preferred register order. This order applies across Daily Expenses, Dashboard, and Reports.
+            {bi(
+              "Drag the handle to sort members in your preferred register order. This order applies across Daily Expenses, Dashboard, and Reports.",
+              "ড্র্যাগ করে সদস্যদের সিরিয়াল সাজান, ফিল্টার করুন এবং বাংলা PDF বা Excel-এ ডাউনলোড করুন।"
+            )}
           </p>
         </div>
 
@@ -935,10 +951,13 @@ export default function MembersPage() {
             <FileText className="w-4 h-4" aria-hidden="true" />
             <span>
               {exportingPdf
-                ? "Exporting PDF..."
+                ? bi("Exporting PDF...", "PDF তৈরি হচ্ছে...")
                 : visibleSelectedMembers.length > 0
-                  ? `Export Selected (${visibleSelectedMembers.length}) PDF`
-                  : "Export PDF"}
+                  ? bi(
+                      `Export Selected (${visibleSelectedMembers.length}) PDF`,
+                      `সিলেক্টেড (${visibleSelectedMembers.length}) PDF`
+                    )
+                  : bi("Export PDF", "PDF ডাউনলোড")}
             </span>
           </button>
           <button
@@ -950,8 +969,11 @@ export default function MembersPage() {
             <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
             <span>
               {visibleSelectedMembers.length > 0
-                ? `Export Selected (${visibleSelectedMembers.length}) Excel`
-                : "Export Excel"}
+                ? bi(
+                    `Export Selected (${visibleSelectedMembers.length}) Excel`,
+                    `সিলেক্টেড (${visibleSelectedMembers.length}) Excel`
+                  )
+                : bi("Export Excel", "Excel ডাউনলোড")}
             </span>
           </button>
           <button
@@ -961,11 +983,11 @@ export default function MembersPage() {
             className="btn btn-secondary btn-sm"
           >
             <History className="w-4 h-4" aria-hidden="true" />
-            <span>Prev. Month Carry</span>
+            <span>{bi("Prev. Month Carry", "আগের মাসের জের")}</span>
           </button>
           <button type="button" onClick={openAddModal} className="btn btn-primary btn-sm">
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Member</span>
+            <span>{bi("Add Member", "নতুন সদস্য")}</span>
           </button>
         </div>
       </div>
@@ -1140,29 +1162,25 @@ export default function MembersPage() {
           </div>
 
           <div
-            className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t text-xs"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t text-xs"
             style={{ borderColor: "var(--border-default)" }}
           >
             <div>
-              <span style={{ color: "var(--text-secondary)" }}>Prev. Carry: </span>
+              <span style={{ color: "var(--text-secondary)" }}>{bi("Prev. Carry:", "আগের জের:")} </span>
               <strong className="tabular-nums">
                 {formatTaka(selectedTotals.carry, { showSign: true })}
               </strong>
             </div>
             <div>
-              <span style={{ color: "var(--text-secondary)" }}>Deposited: </span>
+              <span style={{ color: "var(--text-secondary)" }}>{bi("Deposited:", "মোট জমা:")} </span>
               <strong className="tabular-nums">{formatTaka(selectedTotals.deposited)}</strong>
             </div>
             <div>
-              <span style={{ color: "var(--text-secondary)" }}>Total Expense: </span>
+              <span style={{ color: "var(--text-secondary)" }}>{bi("Total Expense:", "মোট খরচ:")} </span>
               <strong className="tabular-nums">{formatTaka(selectedTotals.spent)}</strong>
             </div>
             <div>
-              <span style={{ color: "var(--text-secondary)" }}>Fine Due: </span>
-              <strong className="tabular-nums">{formatTaka(selectedTotals.fineDue)}</strong>
-            </div>
-            <div>
-              <span style={{ color: "var(--text-secondary)" }}>Available: </span>
+              <span style={{ color: "var(--text-secondary)" }}>{bi("Available:", "ব্যালেন্স:")} </span>
               <strong
                 className="tabular-nums"
                 style={{
@@ -1213,23 +1231,24 @@ export default function MembersPage() {
                   />
                 </label>
               </th>
-              <th scope="col" className="w-28">Order</th>
-              <th scope="col">Member</th>
-              <th scope="col">Joined</th>
-              <th scope="col">Status</th>
-              <th scope="col" className="text-right">Prev. Carry</th>
-              <th scope="col" className="text-right">Deposited</th>
-              <th scope="col" className="text-right">Total Expense</th>
-              <th scope="col" className="text-right">Fine Due</th>
-              <th scope="col" className="text-right">Available Balance</th>
-              <th scope="col" className="text-right">Actions</th>
+              <th scope="col" className="w-28">{bi("Order", "ক্রম")}</th>
+              <th scope="col">{bi("Member", "সদস্য")}</th>
+              <th scope="col">{bi("Joined", "যোগদান")}</th>
+              <th scope="col">{bi("Status", "অবস্থা")}</th>
+              <th scope="col" className="text-right">{bi("Prev. Carry", "আগের জের")}</th>
+              <th scope="col" className="text-right">{bi("Deposited", "মোট জমা")}</th>
+              <th scope="col" className="text-right">{bi("Total Expense", "মোট খরচ")}</th>
+              <th scope="col" className="text-right">{bi("Available Balance", "বর্তমান ব্যালেন্স")}</th>
+              <th scope="col" className="text-right">{bi("Actions", "অ্যাকশন")}</th>
             </tr>
           </thead>
           <tbody>
             {displayedMembers.length === 0 ? (
               <tr>
-                <td colSpan={11} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
-                  {loading ? "Loading members..." : "No members match your filter."}
+                <td colSpan={10} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
+                  {loading
+                    ? bi("Loading members...", "সদস্য তালিকা লোড হচ্ছে...")
+                    : bi("No members match your filter.", "ফিল্টার অনুযায়ী কোনো সদস্য পাওয়া যায়নি।")}
                 </td>
               </tr>
             ) : (
@@ -1382,20 +1401,9 @@ export default function MembersPage() {
                       <div>{formatTaka(m.totalExpense ?? m.totalDailySpent)}</div>
                       {(m.unpaidFinesInScope ?? 0) > 0 && (
                         <div className="text-[11px]" style={{ color: "var(--danger)" }}>
-                          incl. {formatTaka(m.unpaidFinesInScope ?? 0)} fine
+                          {bi("incl.", "জরিমানাসহ")} {formatTaka(m.unpaidFinesInScope ?? 0)} {bi("fine", "")}
                         </div>
                       )}
-                    </td>
-                    <td className="text-right tabular-nums">
-                      <span
-                        style={{
-                          color:
-                            m.outstandingFines > 0 ? "var(--danger)" : "var(--text-secondary)",
-                        }}
-                        className={m.outstandingFines > 0 ? "font-semibold" : ""}
-                      >
-                        {formatTaka(m.outstandingFines)}
-                      </span>
                     </td>
                     <td className="text-right font-bold tabular-nums">
                       <span
@@ -1462,8 +1470,10 @@ export default function MembersPage() {
             <tfoot>
               <tr>
                 <th scope="row" colSpan={5}>
-                  Total ({displayedMembers.length} member
-                  {displayedMembers.length === 1 ? "" : "s"})
+                  {bi(
+                    `Total (${displayedMembers.length} member${displayedMembers.length === 1 ? "" : "s"})`,
+                    `মোট (${displayedMembers.length} জন সদস্য)`
+                  )}
                 </th>
                 <td
                   className="text-right tabular-nums"
@@ -1483,12 +1493,6 @@ export default function MembersPage() {
                 </td>
                 <td className="text-right tabular-nums">
                   {formatTaka(displayedTotals.spent)}
-                </td>
-                <td
-                  className="text-right tabular-nums"
-                  style={{ color: displayedTotals.fineDue > 0 ? "var(--danger)" : undefined }}
-                >
-                  {formatTaka(displayedTotals.fineDue)}
                 </td>
                 <td
                   className="text-right tabular-nums"

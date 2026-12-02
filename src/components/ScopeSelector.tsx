@@ -1,6 +1,7 @@
 "use client";
 
 import { Calendar } from "lucide-react";
+import { useLang } from "./LanguageProvider";
 
 export interface PeriodOption {
   id: string;
@@ -27,8 +28,11 @@ export function ScopeSelector({
   value,
   onChange,
   periods,
-  label = "Billing Scope",
+  label,
 }: ScopeSelectorProps) {
+  const { bi } = useLang();
+  const resolvedLabel = label ?? bi("Billing Scope", "সময়কাল");
+
   return (
     <div
       className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl border"
@@ -42,11 +46,11 @@ export function ScopeSelector({
         style={{ color: "var(--text-secondary)" }}
       >
         <Calendar className="w-4 h-4" aria-hidden="true" />
-        {label}
+        {resolvedLabel}
       </span>
 
       <select
-        aria-label="Filter scope type"
+        aria-label={bi("Filter scope type", "সময়কালের ধরন")}
         value={value.mode}
         onChange={(e) => {
           const nextMode = e.target.value as ScopeFilterValue["mode"];
@@ -62,9 +66,9 @@ export function ScopeSelector({
         }}
         className="!min-h-[38px] !py-1.5 text-sm"
       >
-        {periods.length > 0 && <option value="period">Mess Period</option>}
-        <option value="month">Calendar Month</option>
-        <option value="all">All Time</option>
+        {periods.length > 0 && <option value="period">{bi("Mess Period", "মেস পিরিয়ড")}</option>}
+        <option value="month">{bi("Calendar Month", "ক্যালেন্ডার মাস")}</option>
+        <option value="all">{bi("All Time", "সব সময়")}</option>
       </select>
 
       {value.mode === "period" && periods.length > 0 && (

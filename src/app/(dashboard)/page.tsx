@@ -27,6 +27,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useLang } from "@/components/LanguageProvider";
 import {
   PeriodOption,
   ScopeFilterValue,
@@ -110,6 +111,7 @@ interface DashboardResponse {
 type LedgerQuickFilter = "ALL" | "DUE" | "AVAILABLE" | "FINE_DUE" | "HAS_CARRY";
 
 export default function DashboardPage() {
+  const { bi } = useLang();
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -230,31 +232,31 @@ export default function DashboardPage() {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Mess Overview
+            {bi("Mess Overview", "মেস ওভারভিউ")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
             {data
-              ? `Showing ${data.scope.label}${
+              ? `${bi("Showing", "দেখানো হচ্ছে")} ${data.scope.label}${
                   data.scope.startISO && data.scope.endISO
                     ? ` (${formatDateDisplay(data.scope.startISO)} – ${formatDateDisplay(data.scope.endISO)})`
                     : ""
                 }`
-              : "Loading live mess ledger..."}
+              : bi("Loading live mess ledger...", "মেস লেজার লোড হচ্ছে...")}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/daily-expenses" className="btn btn-primary btn-sm">
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Enter Daily Expenses</span>
+            <span>{bi("Enter Daily Expenses", "দৈনিক খরচ লিখুন")}</span>
           </Link>
           <Link href="/deposits" className="btn btn-secondary btn-sm">
             <Wallet className="w-4 h-4" aria-hidden="true" />
-            <span>Add Deposit / Refund</span>
+            <span>{bi("Add Deposit / Refund", "জমা / ফেরত")}</span>
           </Link>
           <Link href="/fines" className="btn btn-secondary btn-sm">
             <AlertOctagon className="w-4 h-4" aria-hidden="true" />
-            <span>Assign Fine</span>
+            <span>{bi("Assign Fine", "জরিমানা দিন")}</span>
           </Link>
         </div>
       </div>
@@ -283,75 +285,75 @@ export default function DashboardPage() {
       )}
 
       {/* KPI Summary Cards */}
-      <section aria-label="Key Financial Metrics">
+      <section aria-label={bi("Key Financial Metrics", "প্রধান আর্থিক তথ্য")}>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiCard
-            title="Total Money Remaining"
+            title={bi("Total Money Remaining", "মেস ফান্ডে অবশিষ্ট")}
             value={kpis ? formatTaka(kpis.totalMoneyRemaining) : "—"}
             subtitle={
               kpis && (kpis.totalPreviousMonthCarry ?? 0) !== 0
-                ? `Actual cash in hand · Incl. Prev. Carry (${formatTaka(kpis.totalPreviousMonthCarry ?? 0, { showSign: true })})`
-                : "Actual cash in hand"
+                ? `${bi("Actual cash in hand · Incl. Prev. Carry", "হাতে নগদ · আগের জেরসহ")} (${formatTaka(kpis.totalPreviousMonthCarry ?? 0, { showSign: true })})`
+                : bi("Actual cash in hand", "হাতে নগদ টাকা")
             }
             icon={<Coins className="w-5 h-5" aria-hidden="true" />}
             highlight={kpis && kpis.totalMoneyRemaining < 0 ? "danger" : "accent"}
           />
           <KpiCard
-            title="Total Money Deposited"
+            title={bi("Total Money Deposited", "মোট টাকা জমা")}
             value={kpis ? formatTaka(kpis.totalDeposited) : "—"}
             subtitle={
               kpis && (kpis.totalRefunded ?? 0) > 0
-                ? `Net after ${formatTaka(kpis.totalRefunded ?? 0)} refunded`
-                : "Member contributions (টাকা জমা)"
+                ? `${bi("Net after", "ফেরত বাদে নিট")} ${formatTaka(kpis.totalRefunded ?? 0)} ${bi("refunded", "ফেরত")}`
+                : bi("Member contributions (টাকা জমা)", "সদস্যদের মোট জমা")
             }
             icon={<Wallet className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
-            title="Total Expenses"
+            title={bi("Total Expenses", "মোট খরচ")}
             value={kpis ? formatTaka(kpis.totalExpenses) : "—"}
             subtitle={
               kpis
-                ? `Daily ${formatTaka(kpis.totalDailyExpenses)} · Shared ${formatTaka(kpis.totalSharedExpenses)}${
+                ? `${bi("Daily", "দৈনিক")} ${formatTaka(kpis.totalDailyExpenses)} · ${bi("Shared", "শেয়ার্ড")} ${formatTaka(kpis.totalSharedExpenses)}${
                     (kpis.totalUnpaidFines ?? 0) > 0
-                      ? ` · Unpaid Fines ${formatTaka(kpis.totalUnpaidFines ?? 0)}`
+                      ? ` · ${bi("Unpaid Fines", "বাকি জরিমানা")} ${formatTaka(kpis.totalUnpaidFines ?? 0)}`
                       : ""
                   }`
-                : "Daily + shared + unpaid fines"
+                : bi("Daily + shared + unpaid fines", "দৈনিক + শেয়ার্ড + বাকি জরিমানা")
             }
             icon={<TrendingDown className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
-            title="Total Fines Collected"
+            title={bi("Total Fines Collected", "আদায় কৃত জরিমানা")}
             value={kpis ? formatTaka(kpis.totalFinesCollected) : "—"}
             subtitle={
               kpis
-                ? `Assigned ${formatTaka(kpis.totalFinesAssigned)} · ${kpis.unpaidFineCount} open`
-                : "Fine collections (জরিমানা)"
+                ? `${bi("Assigned", "মোট")} ${formatTaka(kpis.totalFinesAssigned)} · ${kpis.unpaidFineCount} ${bi("open", "বাকি")}`
+                : bi("Fine collections (জরিমানা)", "জরিমানা আদায়")
             }
             icon={<AlertOctagon className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
-            title="Total Members"
-            value={kpis ? `${kpis.activeMembers} Active` : "—"}
-            subtitle={kpis ? `${kpis.totalMembers} total registered` : "Mess roster"}
+            title={bi("Total Members", "মোট সদস্য")}
+            value={kpis ? `${kpis.activeMembers} ${bi("Active", "সক্রিয়")}` : "—"}
+            subtitle={kpis ? `${kpis.totalMembers} ${bi("total registered", "জন নিবন্ধিত")}` : bi("Mess roster", "মেস তালিকা")}
             icon={<Users className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
-            title="Today's Total Expenses"
+            title={bi("Today's Total Expenses", "আজকের মোট খরচ")}
             value={kpis ? formatTaka(kpis.todayExpenses) : "—"}
-            subtitle={data ? formatDateDisplay(data.todayISO) : "Today"}
+            subtitle={data ? formatDateDisplay(data.todayISO) : bi("Today", "আজ")}
             icon={<CalendarDays className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
-            title="Current Month's Expenses"
+            title={bi("Current Month's Expenses", "চলতি মাসের খরচ")}
             value={kpis ? formatTaka(kpis.currentMonthExpenses) : "—"}
-            subtitle={data?.currentMonthLabel || "This month"}
+            subtitle={data?.currentMonthLabel || bi("This month", "চলতি মাস")}
             icon={<CalendarRange className="w-5 h-5" aria-hidden="true" />}
           />
           <KpiCard
-            title="Other Income"
+            title={bi("Other Income", "অন্যান্য আয়")}
             value={kpis ? formatTaka(kpis.totalOtherIncome) : "—"}
-            subtitle="Guest meals & misc. inflows"
+            subtitle={bi("Guest meals & misc. inflows", "অতিথি ও অন্যান্য আয়")}
             icon={<ReceiptText className="w-5 h-5" aria-hidden="true" />}
           />
         </div>
@@ -363,22 +365,25 @@ export default function DashboardPage() {
           <div>
             <h2 id="member-ledger-heading" className="text-lg font-extrabold flex items-center gap-2">
               <BookOpen className="w-5 h-5" style={{ color: "var(--accent)" }} aria-hidden="true" />
-              <span>Member Financial Ledger</span>
+              <span>{bi("Member Financial Ledger", "সদস্য আর্থিক লেজার")}</span>
             </h2>
             <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-              Prev. Carry + Deposited − Total Expense (Daily + Unpaid Fine) = Available Balance
+              {bi(
+                "Prev. Carry + Deposited − Total Expense (Daily + Unpaid Fine) = Available Balance",
+                "আগের জের + মোট জমা − মোট খরচ (দৈনিক + বাকি জরিমানা) = বর্তমান ব্যালেন্স"
+              )}
             </p>
           </div>
           <Link href="/members" className="btn btn-secondary btn-sm self-start md:self-auto">
-            <span>Manage Members & Carry</span>
+            <span>{bi("Manage Members & Carry", "সদস্য ও আগের জের")}</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>
 
-        {/* 5-Column Ledger Summary Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        {/* 4-Column Ledger Summary Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <LedgerSummaryPill
-            label="Prev. Carry"
+            label={bi("Prev. Carry", "আগের জের")}
             value={formatTaka(ledgerTotals.prevCarry, { showSign: true })}
             sub={`+${formatTaka(ledgerTotals.prevCarryPlus)} · ${formatTaka(ledgerTotals.prevCarryMinus)}`}
             tone={
@@ -390,27 +395,25 @@ export default function DashboardPage() {
             }
           />
           <LedgerSummaryPill
-            label="Deposited"
+            label={bi("Deposited", "মোট জমা")}
             value={formatTaka(ledgerTotals.deposited)}
-            sub={`${filteredLedgerRows.length} member${filteredLedgerRows.length === 1 ? "" : "s"}`}
+            sub={`${filteredLedgerRows.length} ${bi(filteredLedgerRows.length === 1 ? "member" : "members", "জন সদস্য")}`}
             tone="positive"
           />
           <LedgerSummaryPill
-            label="Total Expense"
+            label={bi("Total Expense", "মোট খরচ")}
             value={formatTaka(ledgerTotals.dailySpent)}
-            sub="Daily + unpaid fines"
+            sub={
+              ledgerTotals.fineDue > 0
+                ? `${bi("Incl.", "জরিমানাসহ")} ${formatTaka(ledgerTotals.fineDue)} ${bi("unpaid fine", "বাকি")}`
+                : bi("Daily + unpaid fines", "দৈনিক + বাকি জরিমানা")
+            }
             tone="neutral"
           />
           <LedgerSummaryPill
-            label="Fine Due"
-            value={formatTaka(ledgerTotals.fineDue)}
-            sub="Unpaid fines"
-            tone={ledgerTotals.fineDue > 0 ? "danger" : "neutral"}
-          />
-          <LedgerSummaryPill
-            label="Available Balance"
+            label={bi("Available Balance", "বর্তমান ব্যালেন্স")}
             value={formatTaka(ledgerTotals.available)}
-            sub={`Credit ${formatTaka(ledgerTotals.credit)} · Due ${formatTaka(ledgerTotals.due)}`}
+            sub={`${bi("Credit", "জমা")} ${formatTaka(ledgerTotals.credit)} · ${bi("Due", "বাকি")} ${formatTaka(ledgerTotals.due)}`}
             tone={ledgerTotals.available < 0 ? "danger" : "accent"}
           />
         </div>
@@ -424,26 +427,26 @@ export default function DashboardPage() {
               aria-hidden="true"
             />
             <label htmlFor="dashboard-ledger-search" className="sr-only">
-              Search member in ledger
+              {bi("Search member in ledger", "লেজারে সদস্য খুঁজুন")}
             </label>
             <input
               id="dashboard-ledger-search"
               type="search"
-              placeholder="Search member name..."
+              placeholder={bi("Search member name...", "সদস্যের নাম লিখুন...")}
               value={ledgerSearch}
               onChange={(e) => setLedgerSearch(e.target.value)}
               className="w-full !pl-9 !min-h-[38px] !py-1.5 text-sm"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter ledger rows">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={bi("Filter ledger rows", "লেজার ফিল্টার")}>
             {(
               [
-                { id: "ALL", label: "All" },
-                { id: "DUE", label: "Due (−)" },
-                { id: "AVAILABLE", label: "Available (+)" },
-                { id: "FINE_DUE", label: "Fine Due" },
-                { id: "HAS_CARRY", label: "Prev. Carry" },
+                { id: "ALL", label: bi("All", "সব") },
+                { id: "DUE", label: bi("Due (−)", "বাকি (−)") },
+                { id: "AVAILABLE", label: bi("Available (+)", "জমা আছে (+)") },
+                { id: "FINE_DUE", label: bi("Has Fine", "জরিমানা আছে") },
+                { id: "HAS_CARRY", label: bi("Prev. Carry", "আগের জের") },
               ] as const
             ).map((opt) => (
               <button
@@ -467,24 +470,23 @@ export default function DashboardPage() {
             <thead>
               <tr>
                 <th scope="col" className="w-12">#</th>
-                <th scope="col">Member</th>
-                <th scope="col" className="text-right">Prev. Carry</th>
-                <th scope="col" className="text-right">Deposited</th>
-                <th scope="col" className="text-right">Total Expense</th>
-                <th scope="col" className="text-right">Fine Due</th>
-                <th scope="col" className="text-right">Available Balance</th>
-                <th scope="col" className="text-right">Ledger</th>
+                <th scope="col">{bi("Member", "সদস্য")}</th>
+                <th scope="col" className="text-right">{bi("Prev. Carry", "আগের জের")}</th>
+                <th scope="col" className="text-right">{bi("Deposited", "মোট জমা")}</th>
+                <th scope="col" className="text-right">{bi("Total Expense", "মোট খরচ")}</th>
+                <th scope="col" className="text-right">{bi("Available Balance", "বর্তমান ব্যালেন্স")}</th>
+                <th scope="col" className="text-right">{bi("Ledger", "হিসাব")}</th>
               </tr>
             </thead>
             <tbody>
               {filteredLedgerRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
+                  <td colSpan={7} className="text-center py-8" style={{ color: "var(--text-secondary)" }}>
                     {loading
-                      ? "Loading member ledger..."
+                      ? bi("Loading member ledger...", "লেজার লোড হচ্ছে...")
                       : data?.memberSummaries.length
-                        ? "No members match the selected filter."
-                        : "No members yet."}
+                        ? bi("No members match the selected filter.", "ফিল্টার অনুযায়ী কোনো সদস্য পাওয়া যায়নি।")
+                        : bi("No members yet.", "এখনো কোনো সদস্য নেই।")}
                   </td>
                 </tr>
               ) : (
@@ -503,7 +505,7 @@ export default function DashboardPage() {
                           {m.fullName}
                         </Link>
                         {m.status === "INACTIVE" && (
-                          <StatusBadge variant="inactive" label="Inactive" />
+                          <StatusBadge variant="inactive" label={bi("Inactive", "নিষ্ক্রিয়")} />
                         )}
                       </div>
                     </th>
@@ -527,17 +529,8 @@ export default function DashboardPage() {
                       <div>{formatTaka(m.totalExpense ?? m.totalDailySpent)}</div>
                       {(m.unpaidFinesInScope ?? 0) > 0 && (
                         <div className="text-[11px]" style={{ color: "var(--danger)" }}>
-                          incl. {formatTaka(m.unpaidFinesInScope ?? 0)} fine
+                          {bi("incl.", "জরিমানাসহ")} {formatTaka(m.unpaidFinesInScope ?? 0)} {bi("fine", "")}
                         </div>
-                      )}
-                    </td>
-                    <td className="text-right tabular-nums">
-                      {m.outstandingFines > 0 ? (
-                        <span className="font-semibold" style={{ color: "var(--danger)" }}>
-                          {formatTaka(m.outstandingFines)}
-                        </span>
-                      ) : (
-                        <span style={{ color: "var(--text-muted)" }}>{formatTaka(0)}</span>
                       )}
                     </td>
                     <td className="text-right tabular-nums">
@@ -563,17 +556,17 @@ export default function DashboardPage() {
                           }
                           label={
                             m.availableBalance < 0
-                              ? "Due"
+                              ? bi("Due", "বাকি")
                               : m.availableBalance === 0
-                                ? "Settled"
-                                : "Available"
+                                ? bi("Settled", "সমান")
+                                : bi("Available", "জমা আছে")
                           }
                         />
                       </div>
                     </td>
                     <td className="text-right">
                       <Link href={`/members/${m.id}`} className="btn btn-secondary btn-sm">
-                        View
+                        {bi("View", "দেখুন")}
                       </Link>
                     </td>
                   </tr>
@@ -584,8 +577,10 @@ export default function DashboardPage() {
               <tfoot>
                 <tr>
                   <th scope="row" colSpan={2}>
-                    Total ({filteredLedgerRows.length} member
-                    {filteredLedgerRows.length === 1 ? "" : "s"})
+                    {bi(
+                      `Total (${filteredLedgerRows.length} member${filteredLedgerRows.length === 1 ? "" : "s"})`,
+                      `মোট (${filteredLedgerRows.length} জন)`
+                    )}
                   </th>
                   <td
                     className="text-right tabular-nums"
@@ -605,12 +600,6 @@ export default function DashboardPage() {
                   </td>
                   <td className="text-right tabular-nums">
                     {formatTaka(ledgerTotals.dailySpent)}
-                  </td>
-                  <td
-                    className="text-right tabular-nums"
-                    style={{ color: ledgerTotals.fineDue > 0 ? "var(--danger)" : undefined }}
-                  >
-                    {formatTaka(ledgerTotals.fineDue)}
                   </td>
                   <td
                     className="text-right tabular-nums"

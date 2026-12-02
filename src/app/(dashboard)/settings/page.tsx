@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CalendarRange, CheckCircle2, KeyRound, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { LanguageToggle, useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -19,6 +20,7 @@ interface PeriodItem {
 }
 
 export default function SettingsPage() {
+  const { bi } = useLang();
   const [periods, setPeriods] = useState<PeriodItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -144,10 +146,13 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-          Settings & Mess Periods
+          {bi("Settings & Mess Periods", "সেটিংস ও মেস মাস")}
         </h1>
         <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-          Configure custom mess billing months (e.g., 1st–31st or 25th–24th), theme preferences, and admin security.
+          {bi(
+            "Configure custom mess billing months (e.g., 1st–31st or 25th–24th), language, theme preferences, and admin security.",
+            "মেসের মাসিক বিলিং সময়কাল, ভাষা (বাংলা / English), থিম এবং অ্যাডমিন পাসওয়ার্ড পরিবর্তন করুন।"
+          )}
         </p>
       </div>
 
@@ -241,16 +246,20 @@ export default function SettingsPage() {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Appearance Settings */}
-        <section className="card p-5 sm:p-6 space-y-4" aria-labelledby="appearance-heading">
+        {/* Appearance & Language Settings */}
+        <section className="card p-5 sm:p-6 space-y-5" aria-labelledby="appearance-heading">
           <div>
             <h2 id="appearance-heading" className="text-lg font-bold">
-              Appearance
+              {bi("Language & Appearance", "ভাষা ও থিম")}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-              Follow your operating system automatically or pin Light / Dark mode.
+              {bi(
+                "Switch between English and Bangla across the interface and exported PDF/Excel reports, or pin Light / Dark mode.",
+                "সম্পূর্ণ অ্যাপ ও PDF/Excel রিপোর্টের ভাষা (বাংলা / English) এবং লাইট/ডার্ক থিম পরিবর্তন করুন।"
+              )}
             </p>
           </div>
+          <LanguageToggle mode="segmented" />
           <ThemeToggle mode="tri-state" />
         </section>
 

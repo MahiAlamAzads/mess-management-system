@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useLang } from "@/components/LanguageProvider";
 import { ModalDialog } from "@/components/ModalDialog";
 import {
   PeriodOption,
@@ -47,6 +48,7 @@ interface OtherTxResponse {
 }
 
 export default function OtherTransactionsPage() {
+  const { bi } = useLang();
   const [data, setData] = useState<OtherTxResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
@@ -190,10 +192,13 @@ export default function OtherTransactionsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Shared Expenses & Other Income
+            {bi("Shared Expenses & Other Income", "শেয়ার্ড খরচ ও অন্যান্য আয়")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Track grocery shopping, electricity, gas, internet, water, cleaning bills, and miscellaneous income.
+            {bi(
+              "Track grocery shopping, electricity, gas, internet, water, cleaning bills, and miscellaneous income.",
+              "বাজার, বিদ্যুৎ, গ্যাস, ইন্টারনেট, পানি, পরিচ্ছন্নতা বিল এবং অন্যান্য আয়ের হিসাব রাখুন।"
+            )}
           </p>
         </div>
 
@@ -204,7 +209,7 @@ export default function OtherTransactionsPage() {
             className="btn btn-primary"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Shared Expense</span>
+            <span>{bi("Add Shared Expense", "শেয়ার্ড খরচ যোগ")}</span>
           </button>
           <button
             type="button"
@@ -212,7 +217,7 @@ export default function OtherTransactionsPage() {
             className="btn btn-secondary"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Other Income</span>
+            <span>{bi("Add Other Income", "অন্যান্য আয় যোগ")}</span>
           </button>
         </div>
       </div>
