@@ -84,6 +84,15 @@ export const memberUpdateSchema = z.object({
   initialBalance: nonNegativeAmountSchema.optional(),
 });
 
+export const memberReorderSchema = z.object({
+  orderedIds: z
+    .array(z.string().min(1))
+    .min(1, "At least one member ID is required")
+    .refine((ids) => new Set(ids).size === ids.length, {
+      message: "Duplicate member IDs are not allowed",
+    }),
+});
+
 export const dailyExpenseCreateSchema = z.object({
   memberId: z.string().min(1, "Member is required"),
   amount: positiveAmountSchema,

@@ -39,7 +39,9 @@ export async function GET(request: NextRequest) {
         },
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       }),
-      prisma.member.findMany({ orderBy: [{ status: "asc" }, { fullName: "asc" }] }),
+      prisma.member.findMany({
+        orderBy: [{ sortOrder: "asc" }, { fullName: "asc" }],
+      }),
       prisma.messPeriod.findMany({ orderBy: { startDate: "desc" } }),
     ]);
 

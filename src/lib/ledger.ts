@@ -29,6 +29,7 @@ export interface MemberFinancialSummary {
   phone: string | null;
   joiningDate: string;
   status: "ACTIVE" | "INACTIVE";
+  sortOrder: number;
   initialBalance: number;
   openingBalance: number;
   totalDeposited: number;
@@ -144,7 +145,9 @@ export async function getMemberFinancialSummaries(
 ): Promise<MemberFinancialSummary[]> {
   const [members, dailyExpenses, deposits, fines, finePayments, otherTransactions] =
     await Promise.all([
-      prisma.member.findMany({ orderBy: [{ status: "asc" }, { fullName: "asc" }] }),
+      prisma.member.findMany({
+        orderBy: [{ sortOrder: "asc" }, { fullName: "asc" }],
+      }),
       prisma.dailyExpense.findMany({
         select: { memberId: true, amount: true, date: true },
       }),
@@ -282,6 +285,7 @@ export async function getMemberFinancialSummaries(
       phone: m.phone,
       joiningDate: formatDateISO(m.joiningDate),
       status: m.status,
+      sortOrder: m.sortOrder,
       initialBalance: fromPaisa(initPaisa),
       openingBalance: fromPaisa(openingPaisa),
       totalDeposited: fromPaisa(acc.deposits),

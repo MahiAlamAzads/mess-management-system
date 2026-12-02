@@ -50,6 +50,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = memberCreateSchema.parse(body);
 
+    const agg = await prisma.member.aggregate({ _max: { sortOrder: true } });
+    const nextOrder = (agg._max.sortOrder ?? 0) + 1;
+
     const member = await prisma.member.create({
       data: {
         fullName: data.fullName,
@@ -57,6 +60,7 @@ export async function POST(request: NextRequest) {
         joiningDate: parseDateOnly(data.joiningDate),
         status: data.status,
         initialBalance: data.initialBalance,
+        sortOrder: nextOrder,
       },
     });
 

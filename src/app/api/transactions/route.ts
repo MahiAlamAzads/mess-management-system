@@ -32,7 +32,9 @@ export async function GET(request: NextRequest) {
         type: sp.get("type"),
         search: sp.get("search"),
       }),
-      prisma.member.findMany({ orderBy: { fullName: "asc" } }),
+      prisma.member.findMany({
+        orderBy: [{ sortOrder: "asc" }, { fullName: "asc" }],
+      }),
       prisma.messPeriod.findMany({ orderBy: { startDate: "desc" } }),
     ]);
 

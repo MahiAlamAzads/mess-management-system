@@ -32,9 +32,11 @@ export async function GET(request: NextRequest) {
     const [activeMembers, allMembers, dayEntries, monthEntries] = await Promise.all([
       prisma.member.findMany({
         where: { status: "ACTIVE" },
-        orderBy: { fullName: "asc" },
+        orderBy: [{ sortOrder: "asc" }, { fullName: "asc" }],
       }),
-      prisma.member.findMany({ orderBy: { fullName: "asc" } }),
+      prisma.member.findMany({
+        orderBy: [{ sortOrder: "asc" }, { fullName: "asc" }],
+      }),
       prisma.dailyExpense.findMany({
         where: { date: selectedDate },
         include: { member: { select: { id: true, fullName: true, status: true } } },

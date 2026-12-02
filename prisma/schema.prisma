@@ -79,6 +79,7 @@ model Member {
   joiningDate    DateTime     @db.Date
   status         MemberStatus @default(ACTIVE)
   initialBalance Decimal      @default(0) @db.Decimal(12, 2)
+  sortOrder      Int          @default(0)
   createdAt      DateTime     @default(now()) @db.Timestamptz
   updatedAt      DateTime     @updatedAt @db.Timestamptz
 
@@ -89,6 +90,7 @@ model Member {
   sharedTransactions OtherTransaction[]
 
   @@index([status])
+  @@index([sortOrder])
   @@index([fullName])
   @@map("members")
 }

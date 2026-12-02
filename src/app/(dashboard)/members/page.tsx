@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
+  GripVertical,
   Pencil,
   Phone,
   Plus,
@@ -24,6 +27,7 @@ interface MemberRow {
   phone: string | null;
   joiningDate: string;
   status: "ACTIVE" | "INACTIVE";
+  sortOrder: number;
   initialBalance: number;
   totalDeposited: number;
   totalDailySpent: number;
@@ -33,12 +37,27 @@ interface MemberRow {
   availableBalance: number;
 }
 
+interface DropIndicator {
+  left: number;
+  top: number;
+  width: number;
+}
+
+function moveItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
 export default function MembersPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
   const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
   // Add / Edit modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -53,6 +72,40 @@ export default function MembersPage() {
   // Delete confirmation
   const [deletingMember, setDeletingMember] = useState<MemberRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Drag-and-drop state
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragTranslateY, setDragTranslateY] = useState(0);
+  const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
+
+  // Keyboard grab-move-drop state
+  const [kbGrabbedId, setKbGrabbedId] = useState<string | null>(null);
+  const kbOriginalOrderRef = useRef<MemberRow[] | null>(null);
+
+  const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const handleRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const tableRef = useRef<HTMLTableElement | null>(null);
+
+  const dragMetaRef = useRef<{
+    pointerId: number;
+    dragIndex: number;
+    dragId: string;
+    startClientY: number;
+    startScrollY: number;
+    lastClientY: number;
+    dropSlot: number;
+    rafId: number | null;
+    lastFrameTime: number;
+  } | null>(null);
+
+  const canReorder = search.trim() === "" && statusFilter === "ALL";
+
+  const announce = useCallback((message: string) => {
+    setLiveAnnouncement("");
+    requestAnimationFrame(() => {
+      setLiveAnnouncement(message);
+    });
+  }, []);
 
   const loadMembers = useCallback(async () => {
     setLoading(true);
@@ -80,6 +133,310 @@ export default function MembersPage() {
     }, 150);
     return () => clearTimeout(t);
   }, [loadMembers]);
+
+  const persistOrder = useCallback(
+    async (nextMembers: MemberRow[], previousMembers: MemberRow[], movedName: string, newPos: number) => {
+      setSavingOrder(true);
+      try {
+        const res = await fetch("/api/members/reorder", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderedIds: nextMembers.map((m) => m.id) }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          setMembers(previousMembers);
+          setFeedback({
+            type: "error",
+            text: json.error || "Failed to save member order.",
+          });
+          return;
+        }
+        announce(`Moved ${movedName} to position ${newPos} of ${nextMembers.length}.`);
+      } catch {
+        setMembers(previousMembers);
+        setFeedback({ type: "error", text: "Network error while saving member order." });
+      } finally {
+        setSavingOrder(false);
+      }
+    },
+    [announce]
+  );
+
+  // Compute drop slot and indicator position from layout rects
+  const updateDropTarget = useCallback(
+    (clientY: number) => {
+      const meta = dragMetaRef.current;
+      if (!meta || members.length === 0) return;
+
+      const rowRects: Array<{ index: number; top: number; bottom: number; mid: number; left: number; width: number }> = [];
+      for (let i = 0; i < members.length; i++) {
+        const el = rowRefs.current.get(members[i].id);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        // Remove the dragged row's active translate from its measured rect
+        const currentShift = i === meta.dragIndex ? (clientY - meta.startClientY) + (window.scrollY - meta.startScrollY) : 0;
+        const top = r.top - currentShift;
+        const bottom = r.bottom - currentShift;
+        rowRects.push({
+          index: i,
+          top,
+          bottom,
+          mid: (top + bottom) / 2,
+          left: r.left,
+          width: r.width,
+        });
+      }
+
+      if (rowRects.length === 0) return;
+
+      let slot = rowRects.length;
+      for (let i = 0; i < rowRects.length; i++) {
+        if (clientY < rowRects[i].mid) {
+          slot = i;
+          break;
+        }
+      }
+
+      meta.dropSlot = slot;
+
+      // Skip no-op marker when dropping into the item's own slot
+      if (slot === meta.dragIndex || slot === meta.dragIndex + 1) {
+        setDropIndicator(null);
+        return;
+      }
+
+      const tableRect = tableRef.current?.getBoundingClientRect();
+      const left = tableRect ? tableRect.left + 8 : rowRects[0].left;
+      const width = tableRect ? Math.max(120, tableRect.width - 16) : rowRects[0].width;
+
+      let indicatorY: number;
+      if (slot === 0) {
+        indicatorY = rowRects[0].top;
+      } else if (slot >= rowRects.length) {
+        indicatorY = rowRects[rowRects.length - 1].bottom;
+      } else {
+        indicatorY = (rowRects[slot - 1].bottom + rowRects[slot].top) / 2;
+      }
+
+      setDropIndicator({ left, top: indicatorY - 1.5, width });
+    },
+    [members]
+  );
+
+  const cleanupDrag = useCallback(() => {
+    const meta = dragMetaRef.current;
+    if (meta?.rafId !== null && meta?.rafId !== undefined) {
+      cancelAnimationFrame(meta.rafId);
+    }
+    dragMetaRef.current = null;
+    document.documentElement.classList.remove("is-dragging-member");
+    setDraggingId(null);
+    setDragTranslateY(0);
+    setDropIndicator(null);
+  }, []);
+
+  // Cancel active pointer drag on Escape
+  useEffect(() => {
+    if (!draggingId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cleanupDrag();
+        announce("Member reorder cancelled.");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [draggingId, cleanupDrag, announce]);
+
+  // Auto-scroll loop while dragging near top/bottom viewport edge
+  const startAutoScrollLoop = useCallback(() => {
+    const step = (now: number) => {
+      const meta = dragMetaRef.current;
+      if (!meta) return;
+
+      const dt = Math.min(48, now - meta.lastFrameTime);
+      meta.lastFrameTime = now;
+
+      const edgeZone = 90;
+      const vh = window.innerHeight;
+      let speed = 0;
+
+      if (meta.lastClientY < edgeZone) {
+        const ratio = Math.min(1.5, (edgeZone - meta.lastClientY) / edgeZone);
+        speed = -ratio * 14;
+      } else if (meta.lastClientY > vh - edgeZone) {
+        const ratio = Math.min(1.5, (meta.lastClientY - (vh - edgeZone)) / edgeZone);
+        speed = ratio * 14;
+      }
+
+      if (speed !== 0) {
+        const beforeY = window.scrollY;
+        window.scrollBy(0, (speed * dt) / 16);
+        if (window.scrollY !== beforeY) {
+          const shift =
+            meta.lastClientY - meta.startClientY + (window.scrollY - meta.startScrollY);
+          setDragTranslateY(shift);
+          updateDropTarget(meta.lastClientY);
+        }
+      }
+
+      meta.rafId = requestAnimationFrame(step);
+    };
+
+    if (dragMetaRef.current) {
+      dragMetaRef.current.lastFrameTime = performance.now();
+      dragMetaRef.current.rafId = requestAnimationFrame(step);
+    }
+  }, [updateDropTarget]);
+
+  const handlePointerDown = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    member: MemberRow,
+    index: number
+  ) => {
+    if (!canReorder || e.button !== 0 || dragMetaRef.current) return;
+    e.preventDefault();
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+
+    setKbGrabbedId(null);
+    kbOriginalOrderRef.current = null;
+
+    dragMetaRef.current = {
+      pointerId: e.pointerId,
+      dragIndex: index,
+      dragId: member.id,
+      startClientY: e.clientY,
+      startScrollY: window.scrollY,
+      lastClientY: e.clientY,
+      dropSlot: index,
+      rafId: null,
+      lastFrameTime: performance.now(),
+    };
+
+    document.documentElement.classList.add("is-dragging-member");
+    setDraggingId(member.id);
+    setDragTranslateY(0);
+    setDropIndicator(null);
+    startAutoScrollLoop();
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const meta = dragMetaRef.current;
+    if (!meta || e.pointerId !== meta.pointerId) return;
+
+    meta.lastClientY = e.clientY;
+    const shift = e.clientY - meta.startClientY + (window.scrollY - meta.startScrollY);
+    setDragTranslateY(shift);
+    updateDropTarget(e.clientY);
+  };
+
+  const finishPointerDrag = (e: React.PointerEvent<HTMLButtonElement>, cancelled: boolean) => {
+    const meta = dragMetaRef.current;
+    if (!meta || e.pointerId !== meta.pointerId) return;
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+
+    const { dragIndex, dropSlot } = meta;
+    cleanupDrag();
+
+    if (cancelled) {
+      announce("Member reorder cancelled.");
+      return;
+    }
+
+    if (dropSlot === dragIndex || dropSlot === dragIndex + 1) {
+      return;
+    }
+
+    const targetIndex = dropSlot > dragIndex ? dropSlot - 1 : dropSlot;
+    const prev = members;
+    const next = moveItem(members, dragIndex, targetIndex);
+    const moved = next[targetIndex];
+    setMembers(next);
+    void persistOrder(next, prev, moved.fullName, targetIndex + 1);
+  };
+
+  // Explicit single-step move (buttons & keyboard)
+  const moveByStep = (index: number, delta: -1 | 1, refocusHandle = false) => {
+    if (!canReorder) return;
+    const target = index + delta;
+    if (target < 0 || target >= members.length) return;
+
+    const prev = members;
+    const next = moveItem(members, index, target);
+    const moved = next[target];
+    setMembers(next);
+    void persistOrder(next, prev, moved.fullName, target + 1);
+
+    requestAnimationFrame(() => {
+      rowRefs.current.get(moved.id)?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      });
+      if (refocusHandle) {
+        handleRefs.current.get(moved.id)?.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  // Keyboard grab-move-drop on drag handle
+  const handleDragKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    member: MemberRow,
+    index: number
+  ) => {
+    if (!canReorder) return;
+
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      if (kbGrabbedId === member.id) {
+        setKbGrabbedId(null);
+        kbOriginalOrderRef.current = null;
+        announce(`Dropped ${member.fullName} at position ${index + 1} of ${members.length}.`);
+      } else {
+        setKbGrabbedId(member.id);
+        kbOriginalOrderRef.current = members;
+        announce(
+          `Grabbed ${member.fullName} at position ${index + 1} of ${members.length}. Use Up and Down arrow keys to move, Space to drop, or Escape to cancel.`
+        );
+      }
+      return;
+    }
+
+    if (kbGrabbedId !== member.id) return;
+
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      moveByStep(index, -1, true);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      moveByStep(index, 1, true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      const orig = kbOriginalOrderRef.current;
+      setKbGrabbedId(null);
+      kbOriginalOrderRef.current = null;
+      if (orig) {
+        const origIdx = orig.findIndex((m) => m.id === member.id);
+        setMembers(orig);
+        void persistOrder(orig, members, member.fullName, origIdx + 1);
+      }
+      announce(`Cancelled moving ${member.fullName}. Restored original position.`);
+    }
+  };
 
   const openAddModal = () => {
     setEditingMember(null);
@@ -185,13 +542,31 @@ export default function MembersPage() {
 
   return (
     <div className="space-y-6">
+      {/* Screen-reader live region for reorder announcements */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+
+      {/* Visual Drop Indicator Line during pointer drag */}
+      {dropIndicator && (
+        <div
+          aria-hidden="true"
+          className="drop-indicator-line"
+          style={{
+            left: `${dropIndicator.left}px`,
+            top: `${dropIndicator.top}px`,
+            width: `${dropIndicator.width}px`,
+          }}
+        />
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             Members
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
-            Manage mess members, status, opening balances, and individual financial ledgers.
+            Drag the handle to sort members in your preferred register order. This order applies across Daily Expenses, Dashboard, and Reports.
           </p>
         </div>
 
@@ -225,7 +600,7 @@ export default function MembersPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="member-status-filter" className="sr-only">
               Filter by status
             </label>
@@ -250,11 +625,26 @@ export default function MembersPage() {
         </div>
       </search>
 
+      {/* Reorder Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1" style={{ color: "var(--text-secondary)" }}>
+        <span>
+          {canReorder
+            ? "Tip: Drag the grip handle (or press Space + Arrow keys) to reorder members."
+            : "Clear search and status filters to enable drag-and-drop reordering."}
+        </span>
+        {savingOrder && (
+          <span className="font-semibold" style={{ color: "var(--accent-text)" }}>
+            Saving order...
+          </span>
+        )}
+      </div>
+
       {/* Members Table */}
       <div className="table-wrapper" role="region" aria-label="Members directory" tabIndex={0}>
-        <table className="data-table">
+        <table ref={tableRef} className="data-table">
           <thead>
             <tr>
+              <th scope="col" className="w-28">Order</th>
               <th scope="col">Member</th>
               <th scope="col">Joined</th>
               <th scope="col">Status</th>
@@ -268,112 +658,195 @@ export default function MembersPage() {
           <tbody>
             {members.length === 0 ? (
               <tr>
-                <td colSpan={8} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
+                <td colSpan={9} className="text-center py-10" style={{ color: "var(--text-secondary)" }}>
                   {loading ? "Loading members..." : "No members match your filter."}
                 </td>
               </tr>
             ) : (
-              members.map((m) => (
-                <tr key={m.id}>
-                  <th scope="row">
-                    <div>
-                      <Link
-                        href={`/members/${m.id}`}
-                        className="font-bold hover:underline inline-flex items-center gap-1"
-                        style={{ color: "var(--text-primary)" }}
-                      >
-                        <span>{m.fullName}</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Link>
-                      {m.phone && (
-                        <div
-                          className="text-xs flex items-center gap-1 mt-0.5 font-normal"
-                          style={{ color: "var(--text-secondary)" }}
+              members.map((m, idx) => {
+                const isDragging = draggingId === m.id;
+                const isKbGrabbed = kbGrabbedId === m.id;
+                return (
+                  <tr
+                    key={m.id}
+                    ref={(el) => {
+                      if (el) rowRefs.current.set(m.id, el);
+                      else rowRefs.current.delete(m.id);
+                    }}
+                    className={
+                      isDragging
+                        ? "member-row-dragging"
+                        : isKbGrabbed
+                          ? "member-row-grabbed"
+                          : undefined
+                    }
+                    style={
+                      isDragging
+                        ? { transform: `translateY(${dragTranslateY}px) scale(1.01)` }
+                        : undefined
+                    }
+                  >
+                    <td className="whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        {canReorder ? (
+                          <button
+                            ref={(el) => {
+                              if (el) handleRefs.current.set(m.id, el);
+                              else handleRefs.current.delete(m.id);
+                            }}
+                            type="button"
+                            className="drag-handle"
+                            aria-label={`Reorder ${m.fullName}, currently position ${idx + 1} of ${members.length}`}
+                            aria-pressed={isKbGrabbed}
+                            onPointerDown={(e) => handlePointerDown(e, m, idx)}
+                            onPointerMove={handlePointerMove}
+                            onPointerUp={(e) => finishPointerDrag(e, false)}
+                            onPointerCancel={(e) => finishPointerDrag(e, true)}
+                            onKeyDown={(e) => handleDragKeyDown(e, m, idx)}
+                            onBlur={() => {
+                              if (kbGrabbedId === m.id) {
+                                setKbGrabbedId(null);
+                                kbOriginalOrderRef.current = null;
+                              }
+                            }}
+                          >
+                            <GripVertical className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        ) : null}
+
+                        <span
+                          className="text-xs font-bold tabular-nums min-w-[1.75rem] text-center"
+                          style={{ color: "var(--text-muted)" }}
                         >
-                          <Phone className="w-3 h-3" aria-hidden="true" />
-                          <span>{m.phone}</span>
-                        </div>
-                      )}
-                    </div>
-                  </th>
-                  <td className="whitespace-nowrap">{formatDateDisplay(m.joiningDate)}</td>
-                  <td>
-                    <StatusBadge
-                      variant={m.status === "ACTIVE" ? "active" : "inactive"}
-                      label={m.status === "ACTIVE" ? "Active" : "Inactive"}
-                    />
-                  </td>
-                  <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
-                  <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
-                  <td className="text-right tabular-nums">
-                    <span
-                      style={{
-                        color:
-                          m.outstandingFines > 0 ? "var(--danger)" : "var(--text-secondary)",
-                      }}
-                      className={m.outstandingFines > 0 ? "font-semibold" : ""}
-                    >
-                      {formatTaka(m.outstandingFines)}
-                    </span>
-                  </td>
-                  <td className="text-right font-bold tabular-nums">
-                    <span
-                      style={{
-                        color:
-                          m.availableBalance < 0
-                            ? "var(--danger)"
-                            : "var(--accent-text)",
-                      }}
-                    >
-                      {formatTaka(m.availableBalance)}
-                    </span>
-                  </td>
-                  <td className="text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <Link
-                        href={`/members/${m.id}`}
-                        className="btn btn-secondary btn-sm"
-                      >
-                        Ledger
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(m)}
-                        className="btn btn-ghost btn-sm !px-2"
-                        aria-label={`Edit ${m.fullName}`}
-                      >
-                        <Pencil className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(m)}
-                        className="btn btn-ghost btn-sm !px-2"
-                        aria-label={
-                          m.status === "ACTIVE"
-                            ? `Deactivate ${m.fullName}`
-                            : `Activate ${m.fullName}`
-                        }
-                        title={m.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                      >
-                        {m.status === "ACTIVE" ? (
-                          <UserMinus className="w-4 h-4" aria-hidden="true" />
-                        ) : (
-                          <UserCheck className="w-4 h-4" aria-hidden="true" />
+                          #{idx + 1}
+                        </span>
+
+                        {canReorder && (
+                          <div className="inline-flex flex-col">
+                            <button
+                              type="button"
+                              disabled={idx === 0 || savingOrder}
+                              onClick={() => moveByStep(idx, -1)}
+                              aria-label={`Move ${m.fullName} up`}
+                              className="p-0.5 rounded hover:opacity-80 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === members.length - 1 || savingOrder}
+                              onClick={() => moveByStep(idx, 1)}
+                              aria-label={`Move ${m.fullName} down`}
+                              className="p-0.5 rounded hover:opacity-80 disabled:opacity-25 cursor-pointer disabled:cursor-not-allowed"
+                              style={{ color: "var(--text-secondary)" }}
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeletingMember(m)}
-                        className="btn btn-ghost btn-sm !px-2"
-                        style={{ color: "var(--danger)" }}
-                        aria-label={`Remove ${m.fullName}`}
+                      </div>
+                    </td>
+                    <th scope="row">
+                      <div>
+                        <Link
+                          href={`/members/${m.id}`}
+                          className="font-bold hover:underline inline-flex items-center gap-1"
+                          style={{ color: "var(--text-primary)" }}
+                        >
+                          <span>{m.fullName}</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Link>
+                        {m.phone && (
+                          <div
+                            className="text-xs flex items-center gap-1 mt-0.5 font-normal"
+                            style={{ color: "var(--text-secondary)" }}
+                          >
+                            <Phone className="w-3 h-3" aria-hidden="true" />
+                            <span>{m.phone}</span>
+                          </div>
+                        )}
+                      </div>
+                    </th>
+                    <td className="whitespace-nowrap">{formatDateDisplay(m.joiningDate)}</td>
+                    <td>
+                      <StatusBadge
+                        variant={m.status === "ACTIVE" ? "active" : "inactive"}
+                        label={m.status === "ACTIVE" ? "Active" : "Inactive"}
+                      />
+                    </td>
+                    <td className="text-right tabular-nums">{formatTaka(m.totalDeposited)}</td>
+                    <td className="text-right tabular-nums">{formatTaka(m.totalDailySpent)}</td>
+                    <td className="text-right tabular-nums">
+                      <span
+                        style={{
+                          color:
+                            m.outstandingFines > 0 ? "var(--danger)" : "var(--text-secondary)",
+                        }}
+                        className={m.outstandingFines > 0 ? "font-semibold" : ""}
                       >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                        {formatTaka(m.outstandingFines)}
+                      </span>
+                    </td>
+                    <td className="text-right font-bold tabular-nums">
+                      <span
+                        style={{
+                          color:
+                            m.availableBalance < 0
+                              ? "var(--danger)"
+                              : "var(--accent-text)",
+                        }}
+                      >
+                        {formatTaka(m.availableBalance)}
+                      </span>
+                    </td>
+                    <td className="text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <Link
+                          href={`/members/${m.id}`}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Ledger
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(m)}
+                          className="btn btn-ghost btn-sm !px-2"
+                          aria-label={`Edit ${m.fullName}`}
+                        >
+                          <Pencil className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(m)}
+                          className="btn btn-ghost btn-sm !px-2"
+                          aria-label={
+                            m.status === "ACTIVE"
+                              ? `Deactivate ${m.fullName}`
+                              : `Activate ${m.fullName}`
+                          }
+                          title={m.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                        >
+                          {m.status === "ACTIVE" ? (
+                            <UserMinus className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <UserCheck className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingMember(m)}
+                          className="btn btn-ghost btn-sm !px-2"
+                          style={{ color: "var(--danger)" }}
+                          aria-label={`Remove ${m.fullName}`}
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
